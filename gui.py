@@ -466,6 +466,8 @@ class GuiTerminal:
         if text:
             self._in.put(text)
             self.entry.delete(0, "end")
+            if text.startswith("/"):
+                self._out.put(f"[*] › {text}")
             if text.startswith("/send "):
                 self._remember_outgoing(text[6:].strip().strip("\"'"))
 

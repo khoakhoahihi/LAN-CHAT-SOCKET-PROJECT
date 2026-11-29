@@ -110,6 +110,23 @@ class TestGuiTerminal(unittest.TestCase):
         self.assertEqual(next(window.lines()), "hello there")
         self.assertEqual(window.entry.get(), "")
 
+    def test_typed_commands_are_echoed_before_their_reply(self) -> None:
+        window = self.open()
+        for _ in range(2):
+            window.entry.insert(0, "/help")
+            window._submit()
+            window.say("[*] Commands: /list")
+        window._drain()
+        texts = [line.text for line in window.view.lines]
+        self.assertEqual(texts, ["› /help", "Commands: /list"] * 2)
+
+    def test_plain_messages_are_not_echoed_as_commands(self) -> None:
+        window = self.open()
+        window.entry.insert(0, "hello")
+        window._submit()
+        window._drain()
+        self.assertEqual(window.view.lines, [])
+
     def test_empty_input_is_ignored(self) -> None:
         window = self.open()
         window.entry.insert(0, "   ")
