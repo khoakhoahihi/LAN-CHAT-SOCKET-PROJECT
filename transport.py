@@ -31,22 +31,17 @@ from protocol import (
 
 log = logging.getLogger("transport")
 
-FileHandler = Callable[[socket.socket, str, str], None]   # (sock, peer_id, name)
-
+FileHandler = Callable[[socket.socket, str, str], None]
 
 class ConnectError(Exception):
     """Không mở được kết nối tới peer; message đọc được cho người dùng."""
 
-
 class NotConnected(Exception):
     """Chưa có (hoặc vừa mất) kết nối chat với peer."""
 
-
-# Trạng thái một ô trong bảng kết nối chat
-_CONNECTING = "connecting"   # mình đang connect() tới peer
-_ACCEPTING = "accepting"     # peer kết nối tới mình, đang gửi INTRO_OK
-_OPEN = "open"               # đã bắt tay xong, dùng được
-
+_CONNECTING = "connecting"
+_ACCEPTING = "accepting"
+_OPEN = "open"
 
 class _ChatConn:
     """Một kết nối chat (hoặc chỗ giữ cho kết nối đang bắt tay)."""
@@ -60,13 +55,12 @@ class _ChatConn:
         self.peer_id = peer_id
         self.name = name
         self.incoming = incoming
-        self.initiator = initiator   # peer_id của bên đã connect(); dùng để xử lý trùng
+        self.initiator = initiator
         self.state = state
         self.closed = False
-        self.superseded = False      # bị một kết nối khác của cùng peer thay chỗ (protocol.md 3.2)
-        self.announce = True         # False: thay một kết nối đang open, giao diện đã biết rồi
+        self.superseded = False
+        self.announce = True
         self.send_lock = threading.Lock()
-
 
 def _shutdown_close(sock: socket.socket | None) -> None:
     """shutdown() để đánh thức recv() đang chờ ở luồng khác, rồi close(); bỏ qua OSError."""
@@ -81,11 +75,9 @@ def _shutdown_close(sock: socket.socket | None) -> None:
     except OSError:
         pass
 
-
 def _describe(peer) -> str:
     """Mô tả peer cho thông báo lỗi: 'Minh (192.168.1.5:6000)'."""
     return f"{peer.name} ({peer.ip}:{peer.tcp_port})"
-
 
 class Transport:
     """Quản lý listener TCP và các kết nối chat; bàn giao kết nối file cho Người 3."""
@@ -109,8 +101,6 @@ class Transport:
         self._cond = threading.Condition()
         self._chats: dict[str, _ChatConn] = {}
 
-    # ------------------------------------------------------------------ vòng đời
-
     @property
     def port(self) -> int | None:
         """Cổng TCP đang lắng nghe (hữu ích khi tcp_port=0); None nếu chưa start."""
@@ -125,11 +115,9 @@ class Transport:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             if sys.platform == "win32":
-                # Trên Windows, SO_REUSEADDR cho hai process bind cùng một cổng.
                 if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                     sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             else:
-                # Cho chạy lại ngay sau khi thoát, không phải chờ TIME_WAIT.
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("", self._tcp_port))
             sock.listen()
@@ -150,12 +138,10 @@ class Transport:
                 return
             self._stopping.set()
             conns = list(self._chats.values())
-            self._cond.notify_all()   # đánh thức connect_chat đang chờ
+            self._cond.notify_all()
 
         listener = self._listener
         if listener is not None:
-            # Trên Linux, close() không làm accept() đang chờ ở luồng khác thoát ra,
-            # nên tự kết nối vào để đánh thức nó trước khi đóng.
             try:
                 with socket.create_connection(("127.0.0.1", self._port),
                                               timeout=CONNECT_TIMEOUT):
@@ -165,19 +151,16 @@ class Transport:
             _shutdown_close(listener)
 
         for conn in conns:
-            state = self._detach(conn, None)   # đang thoát: không phát sự kiện
+            state = self._detach(conn, None)
             if state is None:
                 continue
             if state == _OPEN:
-                # Không chờ khóa: nếu một luồng đang kẹt trong sendall thì bỏ qua BYE.
                 self._send_bye(conn, wait_lock=False)
             _shutdown_close(conn.sock)
 
         if self._acceptor is not None and self._acceptor is not threading.current_thread():
             self._acceptor.join(CONNECT_TIMEOUT)
         log.info("đã dừng transport")
-
-    # ------------------------------------------------------------------ API chat
 
     def connect_chat(self, peer) -> None:
         """Mở kết nối chat tới peer (đã có thì dùng lại); lỗi thì raise ConnectError."""
@@ -195,7 +178,6 @@ class Transport:
                     break
                 if existing.state == _OPEN:
                     return
-                # Một luồng khác đang bắt tay với peer này: chờ nó xong rồi xét lại.
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise ConnectError(f"Hết thời gian chờ kết nối tới {_describe(peer)}")
@@ -213,25 +195,22 @@ class Transport:
         with self._cond:
             if not conn.closed:
                 conn.sock = sock
-            abandoned = conn.closed   # stop() chạy, hoặc kết nối từ bên kia đã thay chỗ
+            abandoned = conn.closed
         if abandoned:
             self._abandon_outgoing(conn, sock, peer, None)
             return
 
         error: ConnectError | None = None
         try:
-            # Không cần send_lock: ô còn ở trạng thái "connecting" nên send_chat,
-            # disconnect_chat, stop đều chưa ghi lên socket này.
             result = self._handshake_out(sock, peer, "CHAT")
         except ConnectError as exc:
             error, result = exc, None
 
         if result is not None:
-            conn.name = result   # tên thật lấy từ INTRO_OK
+            conn.name = result
             if self._open(conn):
                 self._start_reader(conn)
                 return
-            # _open thất bại: ô đã bị stop() gỡ, hoặc bị kết nối từ phía bên kia thay.
         self._abandon_outgoing(conn, sock, peer, error)
 
     def _abandon_outgoing(self, conn: _ChatConn, sock: socket.socket | None,
@@ -243,12 +222,11 @@ class Transport:
         """
         superseded = conn.superseded
         self._close(conn, None)
-        _shutdown_close(sock)      # _close không đóng socket nếu ô đã bị thay trước đó
+        _shutdown_close(sock)
         if self._stopping.is_set():
             raise ConnectError("Chương trình đang thoát")
         if error is not None and not superseded:
             raise error
-        # Bên kia đang (hoặc sắp) giữ kết nối do nó khởi tạo: dùng kết nối đó (protocol.md 3.2).
         if self._wait_open(conn.peer_id, DUPLICATE_WAIT):
             return
         if error is not None:
@@ -290,15 +268,11 @@ class Transport:
         sock = self._dial(peer)
         try:
             if self._handshake_out(sock, peer, "FILE") is None:
-                # DUPLICATE chỉ dành cho kết nối chat; trên kết nối file là trả lời sai.
                 raise ConnectError(f"{_describe(peer)} trả lời sai giao thức: DUPLICATE cho kết nối file")
         except ConnectError:
             _shutdown_close(sock)
             raise
-        # Từ đây socket thuộc về người gọi; Transport không đọc, ghi hay đóng nó nữa.
         return sock
-
-    # ------------------------------------------------------------------ bắt tay đi ra
 
     def _dial(self, peer) -> socket.socket:
         """connect() tới peer với CONNECT_TIMEOUT; lỗi thì ConnectError."""
@@ -335,10 +309,8 @@ class Transport:
             raise ConnectError(f"{_describe(peer)} trả lời sai giao thức: {exc}") from None
         except TimeoutError:
             raise ConnectError(f"{_describe(peer)} không trả lời (hết thời gian chờ)") from None
-        except OSError as exc:   # gồm ConnectionClosed
+        except OSError as exc:
             raise ConnectError(f"Mất kết nối với {_describe(peer)} khi bắt tay: {exc}") from None
-
-    # ------------------------------------------------------------------ luồng accept
 
     def _accept_loop(self) -> None:
         listener = self._listener
@@ -371,7 +343,7 @@ class Transport:
             log.info("từ chối %s: %s", addr, exc)
             self._reject(sock, "BAD_INTRO", str(exc))
             return
-        except OSError as exc:   # gồm cả ConnectionClosed và TimeoutError
+        except OSError as exc:
             log.info("bắt tay với %s thất bại: %s", addr, exc)
             _shutdown_close(sock)
             return
@@ -397,10 +369,9 @@ class Transport:
             log.info("gửi INTRO_OK (FILE) cho %s thất bại: %s", pid, exc)
             _shutdown_close(sock)
             return
-        # Từ đây socket thuộc về Người 3; Transport không đọc, ghi hay đóng nó nữa.
         try:
             self._on_file_connection(sock, pid, pname)
-        except Exception as exc:   # file_transfer hứa không raise; nếu có thì báo, không làm sập luồng
+        except Exception as exc:
             log.exception("on_file_connection ném exception")
             self._emit(ERROR, source=SOURCE_TCP,
                        message=f"Lỗi xử lý kết nối file từ {pname}: {exc}")
@@ -414,18 +385,10 @@ class Transport:
                 code = "SHUTTING_DOWN"
             elif (existing is not None and existing.initiator == self._my_id
                   and self._my_id < pid):
-                # protocol.md 3.2: giữ kết nối do bên có peer_id nhỏ hơn (là mình) khởi tạo.
                 code = "DUPLICATE"
             else:
                 code = None
                 if existing is not None:
-                    # Hai trường hợp kết nối mới thắng:
-                    #  - existing do mình khởi tạo nhưng pid < my_id (protocol.md 3.2);
-                    #  - existing do chính peer này khởi tạo: peer kết nối lại vì kết nối cũ
-                    #    đã chết ở phía nó (plan Q1). Peer chỉ có một ô cho mình, nên nó
-                    #    không bao giờ mở kết nối thứ hai khi kết nối cũ còn sống.
-                    # Không báo CHAT_CONNECTED lại nếu giao diện đã biết là đang kết nối:
-                    # existing đang open, hoặc chính existing cũng đang thay một kết nối open.
                     conn.announce = existing.state != _OPEN and existing.announce
                     old_sock = self._supersede_locked(existing)
                 self._chats[pid] = conn
@@ -441,7 +404,6 @@ class Transport:
             sock.settimeout(None)
         except OSError as exc:
             log.info("gửi INTRO_OK cho %s thất bại: %s", pid, exc)
-            # Nếu kết nối này thay một kết nối đang open thì giao diện cần biết là đã mất.
             self._close(conn, CLOSE_LOST)
             _shutdown_close(sock)
             return
@@ -469,8 +431,6 @@ class Transport:
             pass
         _shutdown_close(sock)
 
-    # ------------------------------------------------------------------ luồng đọc
-
     def _start_reader(self, conn: _ChatConn) -> None:
         threading.Thread(target=self._read_loop, args=(conn,), daemon=True,
                          name=f"tcp-chat-{conn.peer_id}").start()
@@ -493,12 +453,10 @@ class Transport:
         except ProtocolError as exc:
             log.info("lỗi giao thức với %s: %s", conn.peer_id, exc)
             reason = CLOSE_PROTOCOL_ERROR
-        except OSError as exc:   # gồm ConnectionClosed; nếu do mình đóng thì _close bỏ qua
+        except OSError as exc:
             log.debug("kết nối với %s kết thúc: %s", conn.peer_id, exc)
             reason = CLOSE_LOST
         self._close(conn, reason)
-
-    # ------------------------------------------------------------------ bảng kết nối
 
     def _is_open_locked(self, peer_id: str) -> bool:
         conn = self._chats.get(peer_id)
@@ -524,8 +482,6 @@ class Transport:
             else:
                 stale = False
                 conn.state = _OPEN
-                # put() trong khóa để CHAT_CONNECTED luôn đứng trước CONNECTION_CLOSED.
-                # Kết nối thay cho một kết nối đang open thì không báo lại (giao diện đã biết).
                 if conn.announce:
                     self._emit(CHAT_CONNECTED, peer_id=conn.peer_id, name=conn.name,
                                incoming=conn.incoming)
@@ -548,9 +504,6 @@ class Transport:
             conn.closed = True
             if self._chats.get(conn.peer_id) is conn:
                 del self._chats[conn.peer_id]
-            # Đang stop(): không phát sự kiện nào (CLI đang thoát).
-            # announce=False: kết nối này thay một kết nối đang open, giao diện coi như
-            # vẫn "đã kết nối" từ trước, nên mất nó cũng phải báo.
             announced = conn.state == _OPEN or not conn.announce
             if reason is not None and announced and not self._stopping.is_set():
                 self._emit(CONNECTION_CLOSED, peer_id=conn.peer_id, name=conn.name,
