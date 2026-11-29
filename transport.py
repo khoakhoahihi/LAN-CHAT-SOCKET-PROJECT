@@ -47,7 +47,7 @@ class _ChatConn:
     """Một kết nối chat (hoặc chỗ giữ cho kết nối đang bắt tay)."""
 
     __slots__ = ("sock", "peer_id", "name", "incoming", "initiator",
-                 "state", "closed", "superseded", "announce", "send_lock")
+                 "state", "closed", "announce", "send_lock")
 
     def __init__(self, sock: socket.socket | None, peer_id: str, name: str,
                  incoming: bool, initiator: str, state: str) -> None:
@@ -58,7 +58,6 @@ class _ChatConn:
         self.initiator = initiator
         self.state = state
         self.closed = False
-        self.superseded = False
         self.announce = True
         self.send_lock = threading.Lock()
 
@@ -218,14 +217,13 @@ class Transport:
         """Bỏ kết nối chat đi ra của mình; trả về bình thường nếu đã có kết nối khác để dùng.
 
         Đến đây khi: nhận DUPLICATE (error=None), bị kết nối từ bên kia thay chỗ
-        (conn.superseded), stop() đang chạy, hoặc lỗi thật (error khác None).
+        (ô đã bị thay), stop() đang chạy, hoặc lỗi thật (error khác None).
         """
-        superseded = conn.superseded
-        self._close(conn, None)
+        closed_here = self._close(conn, None)
         _shutdown_close(sock)
         if self._stopping.is_set():
             raise ConnectError("Chương trình đang thoát")
-        if error is not None and not superseded:
+        if error is not None and closed_here:
             raise error
         if self._wait_open(conn.peer_id, DUPLICATE_WAIT):
             return
@@ -417,7 +415,6 @@ class Transport:
         Ô "connecting"/"accepting" thì luồng đang bắt tay tự đóng socket khi thấy bị thay.
         """
         old.closed = True
-        old.superseded = True
         if self._chats.get(old.peer_id) is old:
             del self._chats[old.peer_id]
         self._cond.notify_all()
@@ -477,7 +474,7 @@ class Transport:
     def _open(self, conn: _ChatConn) -> bool:
         """Chuyển ô sang 'open' và phát CHAT_CONNECTED; False nếu ô đã bị đóng/thay."""
         with self._cond:
-            if conn.closed or self._chats.get(conn.peer_id) is not conn:
+            if conn.closed or self._stopping.is_set() or self._chats.get(conn.peer_id) is not conn:
                 stale = True
             else:
                 stale = False
