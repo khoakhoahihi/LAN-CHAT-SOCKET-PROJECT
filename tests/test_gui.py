@@ -414,6 +414,29 @@ class TestGuiTerminal(unittest.TestCase):
                 action()
         self.assertEqual(opened, ["C:/dl/b.txt", "downloads"])
 
+    def test_old_lines_are_dropped_once_the_history_is_too_long(self) -> None:
+        window = self.open([ALICE])
+        with patch("gui_chat.MAX_LINES", 30), patch("gui_chat.KEEP_LINES", 20):
+            for number in range(35):
+                window.say(f"[Alice] message {number}")
+                window._drain()
+        texts = window.message_texts()
+        self.assertLessEqual(len(texts), 30)
+        self.assertGreaterEqual(len(texts), 20)
+        self.assertEqual(texts[-1], "message 34")
+        self.assertEqual(window.view.total_lines(), 35)
+        self.assertEqual(window.view.dropped, 35 - len(window.view.lines))
+
+    def test_empty_state_notices_survive_trimming(self) -> None:
+        window = self.open([ALICE])
+        window._refresh()
+        with patch("gui_chat.MAX_LINES", 10), patch("gui_chat.KEEP_LINES", 6):
+            for number in range(14):
+                window.say(f"[*] notice {number}")
+                window._drain()
+        self.assertEqual(window.empty_state.winfo_manager(), "")
+        self.assertIn("notice 13", window.log_text())
+
     def test_closing_the_window_sets_stop(self) -> None:
         from gui import GuiTerminal
 

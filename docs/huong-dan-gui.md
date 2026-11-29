@@ -41,6 +41,8 @@ Tin liên tiếp của cùng một người trong vòng 5 phút được gộp t
 
 Đang gõ dở mà có tin đến thì chữ bạn đang gõ vẫn còn nguyên.
 
+Khung chat chỉ giữ khoảng 500 tin gần nhất để giao diện luôn mượt; tin cũ hơn bị bỏ khỏi màn hình (không ảnh hưởng gì tới file đã nhận).
+
 ## 4. Tin nhắn từ người khác
 
 - Nếu họ **không phải người đang chat** với bạn, cột trái hiện huy hiệu số tin chưa đọc cạnh tên họ, và khung chat hiện thông báo `New message from <tên> (n unread)`.

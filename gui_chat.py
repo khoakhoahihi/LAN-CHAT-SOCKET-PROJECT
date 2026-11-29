@@ -11,6 +11,8 @@ from gui_style import LIGHT, SP_LG, SP_MD, SP_SM, SP_XL, SP_XS, Fonts
 from gui_widgets import SlimScrollbar
 
 GROUP_WINDOW_SEC = 300
+MAX_LINES = 500
+KEEP_LINES = 400
 WRAP_SHARE = 0.65
 MIN_WRAP_WIDTH = 120
 MIN_LOG_WIDTH = 300
@@ -57,6 +59,7 @@ class ConversationView(tk.Frame):
         self.on_resize = on_resize
         self.palette = LIGHT
         self.lines: list[LogLine] = []
+        self.dropped = 0
         self.width = 620
         self._tops: list[int] = []
         self._end_y = 0
@@ -86,9 +89,21 @@ class ConversationView(tk.Frame):
     def append(self, line: LogLine) -> None:
         index = len(self.lines)
         self.lines.append(line)
+        if len(self.lines) > MAX_LINES:
+            self._trim()
+            return
         start = index - 1 if self._same_group(index - 1, index) else index
         self._layout_from(start)
         self.scroll_to_end()
+
+    def total_lines(self) -> int:
+        return self.dropped + len(self.lines)
+
+    def _trim(self) -> None:
+        excess = len(self.lines) - KEEP_LINES
+        del self.lines[:excess]
+        self.dropped += excess
+        self.render_all()
 
     def render_all(self) -> None:
         self.canvas.delete("all")
@@ -115,7 +130,7 @@ class ConversationView(tk.Frame):
         return "\n".join([*notices, *self.date_chip_texts()])
 
     def has_notices_since(self, index: int) -> bool:
-        return any(line.kind in NOTICE_KINDS for line in self.lines[index:])
+        return any(line.kind in NOTICE_KINDS for line in self.lines[max(index - self.dropped, 0):])
 
     def line_at(self, x: float, y: float) -> int | None:
         px, py = self.canvas.canvasx(x), self.canvas.canvasy(y)

@@ -583,7 +583,7 @@ class GuiTerminal:
         self._peer_names = [row.name for row in rows]
         self._partner = partner
         if not was_empty and not partner:
-            self._empty_since = len(self.view.lines)
+            self._empty_since = self.view.total_lines()
         self._draw_peers()
         self._update_header(partner)
         self.search.draw()
