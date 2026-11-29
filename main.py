@@ -22,6 +22,7 @@ def main() -> None:
     parser.add_argument("--broadcast", default="255.255.255.255")
     parser.add_argument("--downloads", default="downloads")
     parser.add_argument("--gui", action="store_true", help="open a window instead of the console UI")
+    parser.add_argument("--theme", choices=("light", "dark", "christmas"), default="christmas", help="GUI theme")
     args = parser.parse_args()
     if not is_valid_name(args.name):
         parser.error("invalid name")
@@ -46,7 +47,7 @@ def main() -> None:
     if args.gui:
         from gui import GuiTerminal
 
-        window = GuiTerminal(args.name, store, state, stop, args.downloads)
+        window = GuiTerminal(args.name, store, state, stop, args.downloads, args.theme)
 
     def on_file(sock, peer_id, peer_name):
         receive_file(sock, peer_id, peer_name, events, args.downloads)

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from chat_state import ChatState
-from gui_widgets import paint_snowflake
+from gui_style import THEMES
 from peer_store import Peer
 
 class QuietTk(tk.Tk):
@@ -254,7 +254,7 @@ class TestGuiTerminal(unittest.TestCase):
         self.assertNotEqual(window.palette["bg"], light)
         self.assertEqual(window.root.cget("bg"), window.palette["surface"])
         self.assertEqual(window.message_texts(), ["hello", "hi"])
-        self.assertIs(window.theme_button.icon, paint_snowflake)
+        self.assertEqual(window.theme_picker.current, "dark")
 
     def test_inspection_hooks_report_what_is_on_screen(self) -> None:
         window = self.open([ALICE, BOB])
@@ -277,6 +277,31 @@ class TestGuiTerminal(unittest.TestCase):
         self.assertNotEqual(window.palette["bg"], light)
         window.set_theme("light")
         self.assertEqual(window.palette["bg"], light)
+
+    def test_theme_picker_selects_a_theme_directly(self) -> None:
+        window = self.open()
+        window.root.update()
+        self.assertEqual(window.theme_picker.current, "light")
+        for index, name in enumerate(("light", "dark", "christmas")):
+            x = 4 + index * 34 + 17
+            self.assertEqual(window.theme_picker.theme_at(x), name)
+        window.theme_picker.on_select("christmas")
+        self.assertEqual(window._theme, "christmas")
+        self.assertEqual(window.theme_picker.current, "christmas")
+        self.assertIsNone(window.theme_picker.theme_at(500))
+
+    def test_the_window_can_start_in_a_given_theme(self) -> None:
+        from gui import GuiTerminal
+
+        try:
+            with quiet_windows():
+                window = GuiTerminal("Me", StubStore([]), ChatState(), threading.Event(), "downloads", "christmas")
+        except tk.TclError:
+            self.skipTest("no display available")
+        self.addCleanup(window.root.destroy)
+        self.assertEqual(window.palette["bg"], THEMES["christmas"]["bg"])
+        self.assertEqual(window.garland.winfo_manager(), "pack")
+        self.assertEqual(window.theme_picker.current, "christmas")
 
     def test_theme_button_cycles_light_dark_christmas(self) -> None:
         window = self.open()

@@ -41,6 +41,7 @@ python main.py --name Quan
 | `--broadcast` | `255.255.255.255` | Địa chỉ broadcast. Dùng `127.255.255.255` khi chạy trên một máy không có mạng |
 | `--downloads` | `downloads` | Thư mục lưu file nhận được |
 | `--gui` | tắt | Mở cửa sổ đồ hoạ (tkinter) thay cho giao diện console |
+| `--theme` | `christmas` | Giao diện khi mở cửa sổ: `light`, `dark` hoặc `christmas` (chỉ dùng với `--gui`) |
 
 ### Giao diện cửa sổ
 
@@ -53,7 +54,7 @@ python main.py --name Quan --gui
 - Cột trái: ô tìm kiếm lọc theo tên, rồi danh sách người đang online với avatar màu, chấm trạng thái (xanh là online, cam là away), tin cuối kèm giờ và huy hiệu số tin chưa đọc. Chân cột là thẻ hồ sơ của bạn (bấm để đổi `online`/`away`) và nút icon đổi giao diện. Bấm vào một người để mở chat; người đang chat được tô nền chàm nhạt và hiện tên ở thanh tiêu đề. Cột trái tự thu hẹp khi cửa sổ hẹp.
 - Khung chat: tin của mình là bong bóng chàm bên phải, tin của bạn màu xám nhạt bên trái, có giờ gửi; tin liên tiếp của cùng một người trong 5 phút được gộp nhóm. Thông báo hệ thống hiện ở giữa, lỗi màu đỏ, và vẫn hiện khi chưa chọn ai.
 - Gửi file có thanh tiến độ phía trên ô nhập. Nút `+` ở ô nhập và nút tài liệu ở thanh tiêu đề mở hộp chọn file, nút `x` ở thanh tiêu đề đóng cuộc chat.
-- Ba giao diện, đổi bằng nút icon ở chân cột trái (sáng, tối, Giáng sinh). Giáng sinh có nền xanh băng với hoa tuyết, dây thông kèm quả mọng, bóng vàng và đèn trên thanh tiêu đề, cành tầm gửi cạnh tiêu đề cột trái và cây thông ở trạng thái rỗng.
+- Ba giao diện (sáng, tối, Giáng sinh), chọn trực tiếp bằng bộ ba nút mặt trời, mặt trăng, bông tuyết ở chân cột trái; mở sẵn bằng giao diện nào thì dùng `--theme light|dark|christmas` (mặc định `christmas`). Giáng sinh có nền xanh băng với hoa tuyết, dây thông kèm quả mọng, bóng vàng và đèn trên thanh tiêu đề, cành tầm gửi cạnh tiêu đề cột trái và cây thông ở trạng thái rỗng.
 - Nút `i` ở thanh tiêu đề (hoặc `Ctrl+I`) mở bảng thông tin bên phải: người đang chat, danh sách file đã gửi và nhận trong phiên (bấm để mở thư mục chứa file) và nút mở thư mục `downloads`. Có tin mới từ người khác thì hiện thông báo nổi, bấm để mở chat đó. Bấm chuột phải vào một tin để chép. `Esc` đóng chat, `Ctrl+K` nhảy vào ô tìm kiếm.
 - Hướng dẫn chi tiết từng thao tác, kèm ảnh: [`docs/huong-dan-gui.md`](docs/huong-dan-gui.md).
 - Cần `tkinter`, đã có sẵn trong Python trên Windows và macOS. Trên Ubuntu cài thêm: `sudo apt install python3-tk`.

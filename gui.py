@@ -21,7 +21,7 @@ from gui_style import (
     Fonts, classify, truncate_text,
 )
 from gui_widgets import (
-    SCROLL_W, IconButton, PillButton, PillInput, ProfileCard, SlimScrollbar, Toast,
+    SCROLL_W, IconButton, PillButton, PillInput, ProfileCard, SlimScrollbar, ThemePicker, Toast,
     paint_close, paint_file, paint_info, paint_moon, paint_plus, paint_send, paint_snowflake, paint_sun,
 )
 
@@ -44,7 +44,6 @@ AVATAR_SIZE = 40
 DOT_SIZE = 10
 SEARCH_H = 36
 PROFILE_H = 52
-THEME_BUTTON = 36
 ACTION_SIZE = 34
 CHIP_H = 32
 CHIP_W = 124
@@ -62,7 +61,7 @@ EMPTY_TITLE = "No chat selected"
 EMPTY_PROMPT = "Select someone on the left to start chatting"
 EMPTY_INPUT = "Select a chat to message..."
 
-THEME_ICONS = {"light": paint_moon, "dark": paint_snowflake, "christmas": paint_sun}
+THEME_CHOICES = (("light", paint_sun), ("dark", paint_moon), ("christmas", paint_snowflake))
 
 TRANSFER_START = re.compile(r"(?:Sending|Receiving) (.+) \((.+)\) \.\.\.")
 SENT_DONE = re.compile(r"Sent (.+) \.\.\. 100%  Done\.")
@@ -82,7 +81,8 @@ class PeerRow(NamedTuple):
 
 class GuiTerminal:
     def __init__(
-        self, name: str, store: object, state: object, stop: threading.Event, downloads: str = "downloads",
+        self, name: str, store: object, state: object, stop: threading.Event,
+        downloads: str = "downloads", theme: str = "light",
     ) -> None:
         self.name = name
         self.downloads = downloads
@@ -103,7 +103,7 @@ class GuiTerminal:
         self._info_open = False
         self._hover_index: int | None = None
         self._status = "online"
-        self._theme = "light"
+        self._theme = theme if theme in THEMES else "light"
         self._transferring = False
         self._transfer_label = ""
         self.transfer_percent = 0
@@ -240,12 +240,12 @@ class GuiTerminal:
 
         footer = self._paint(tk.Frame(self.side, padx=SP_SM, pady=SP_SM), bg="panel")
         footer.pack(fill="x")
-        self.theme_button = IconButton(footer, THEME_BUTTON, paint_moon, self._toggle_theme, "panel", accent=False)
-        self.theme_button.pack(side="right", padx=(SP_XS, 0))
+        self.theme_picker = ThemePicker(footer, THEME_CHOICES, self.set_theme, "panel")
+        self.theme_picker.pack(side="right", padx=(SP_XS, 0))
         self.profile = ProfileCard(footer, self.name, PROFILE_H, self.fonts, self._change_status, "panel")
         self.profile.pack(side="left", fill="x", expand=True)
         self.status_button = self.profile
-        self._themed.extend((self.profile, self.theme_button))
+        self._themed.extend((self.profile, self.theme_picker))
         self._hairline(self.root, vertical=True, side="left", fill="y")
 
     def _build_chat(self) -> None:
@@ -387,8 +387,7 @@ class GuiTerminal:
 
     def _update_footer_buttons(self) -> None:
         self.profile.configure_content(self._status)
-        self.theme_button.icon = THEME_ICONS[self._theme]
-        self.theme_button.draw()
+        self.theme_picker.configure_content(self._theme)
 
     def _update_garland(self) -> None:
         if self.palette["flake"]:

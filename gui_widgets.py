@@ -14,6 +14,9 @@ THUMB_INSET = 2
 FIELD_INSET = 2
 MIN_ENTRY_WIDTH = 40
 MIN_BUTTON_WIDTH = 60
+SEGMENT_WIDTH = 34
+PICKER_HEIGHT = 36
+PICKER_PADDING = 4
 TOAST_WIDTH = 300
 TOAST_HEIGHT = 62
 TOAST_AVATAR = 36
@@ -422,3 +425,69 @@ class Toast(tk.Canvas):
         name = self.name
         self.hide()
         self.on_click(name)
+
+
+class ThemePicker(tk.Canvas):
+    def __init__(
+        self, parent: tk.Misc, themes: tuple[tuple[str, IconPainter], ...],
+        on_select: Callable[[str], None], surface: str,
+    ) -> None:
+        width = SEGMENT_WIDTH * len(themes) + 2 * PICKER_PADDING
+        super().__init__(parent, width=width, height=PICKER_HEIGHT, highlightthickness=0, bd=0, cursor="hand2")
+        self.themes = themes
+        self.on_select = on_select
+        self.surface = surface
+        self.palette = LIGHT
+        self.current = themes[0][0]
+        self.hovered: int | None = None
+        self.bind("<Motion>", self._on_motion)
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<Button-1>", self._on_click)
+
+    def apply_palette(self, palette: dict[str, str]) -> None:
+        self.palette = palette
+        self.configure(bg=palette[self.surface])
+        self.draw()
+
+    def configure_content(self, current: str) -> None:
+        self.current = current
+        self.draw()
+
+    def draw(self) -> None:
+        palette = self.palette
+        self.delete("all")
+        width = SEGMENT_WIDTH * len(self.themes) + 2 * PICKER_PADDING
+        draw_rounded(self, 0, 0, width, PICKER_HEIGHT, PICKER_HEIGHT // 2, palette["field"])
+        for index, (name, icon) in enumerate(self.themes):
+            left = PICKER_PADDING + index * SEGMENT_WIDTH
+            selected = name == self.current
+            fill = palette["accent"] if selected else palette["field"]
+            if selected:
+                draw_rounded(self, left, PICKER_PADDING, left + SEGMENT_WIDTH, PICKER_HEIGHT - PICKER_PADDING, 14, fill)
+            if selected:
+                color = palette["on_accent"]
+            elif index == self.hovered:
+                color = palette["text"]
+            else:
+                color = palette["muted"]
+            icon(self, left + SEGMENT_WIDTH // 2, PICKER_HEIGHT // 2, color, fill)
+
+    def theme_at(self, x: float) -> str | None:
+        index = int((x - PICKER_PADDING) // SEGMENT_WIDTH)
+        return self.themes[index][0] if 0 <= index < len(self.themes) else None
+
+    def _on_motion(self, event: tk.Event) -> None:
+        index = int((event.x - PICKER_PADDING) // SEGMENT_WIDTH)
+        hovered = index if 0 <= index < len(self.themes) else None
+        if hovered != self.hovered:
+            self.hovered = hovered
+            self.draw()
+
+    def _on_leave(self, _event: tk.Event) -> None:
+        self.hovered = None
+        self.draw()
+
+    def _on_click(self, event: tk.Event) -> None:
+        name = self.theme_at(event.x)
+        if name is not None:
+            self.on_select(name)
