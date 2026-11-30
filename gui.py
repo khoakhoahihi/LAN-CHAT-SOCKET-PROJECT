@@ -711,7 +711,8 @@ class GuiTerminal:
         self._peer_names = [row.name for row in rows]
         self._partner = partner
         if not was_empty and not partner:
-            self.view.clear()
+            if current is None:
+                self.view.clear(self.view.trailing_notices())
             self._empty_since = self.view.total_lines()
         self._draw_peers()
         self._update_header(partner)

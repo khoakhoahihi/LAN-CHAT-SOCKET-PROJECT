@@ -121,9 +121,19 @@ class ConversationView(tk.Frame):
         self._layout_from(0)
         self.scroll_to_end()
 
-    def clear(self) -> None:
+    def trailing_notices(self) -> list[LogLine]:
+        tail: list[LogLine] = []
+        for line in reversed(self.lines):
+            if line.kind in MESSAGE_KINDS:
+                break
+            tail.append(line)
+        tail.reverse()
+        return tail
+
+    def clear(self, keep: list[LogLine] | None = None) -> None:
         self.lines.clear()
         self.dropped = 0
+        self.lines.extend(keep or [])
         self.render_all()
 
     def message_texts(self) -> list[str]:

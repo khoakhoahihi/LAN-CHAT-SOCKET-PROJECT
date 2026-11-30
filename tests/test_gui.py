@@ -653,13 +653,29 @@ class TestGuiTerminal(unittest.TestCase):
         window.say("[Me] hi alice")
         window._drain()
         self.assertEqual(window.view.message_texts(), ["hello from alice", "hi alice"])
+        window.say("[*] Chat with Alice closed")
+        window._drain()
         window.state.leave()
         window._refresh()
         window.say("[*] No active chat. Use /chat <name|number>")
         window._drain()
         self.assertEqual(window.view.message_texts(), [])
         self.assertNotIn("hello from alice", window.log_text())
+        self.assertIn("Chat with Alice closed", window.log_text())
         self.assertIn("No active chat", window.log_text())
+
+    def test_peer_going_offline_keeps_the_conversation(self) -> None:
+        window = self.open([ALICE])
+        window.state.switch_to(ALICE.peer_id)
+        window._refresh()
+        window.say("[Alice] hello from alice")
+        window._drain()
+        window.store.peers.clear()
+        window.say("[*] Alice is offline")
+        window._drain()
+        window._refresh()
+        self.assertIn("hello from alice", window.view.message_texts())
+        self.assertIn("Alice is offline", window.log_text())
 
     def test_thin_divider_can_be_grabbed_from_a_few_pixels_either_side(self) -> None:
         from types import SimpleNamespace
