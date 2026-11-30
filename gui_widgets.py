@@ -6,22 +6,27 @@ from collections.abc import Callable
 from tkinter import font as tkfont
 
 from gui_shapes import draw_avatar, draw_circle, draw_presence_dot, draw_rounded, draw_rounded_border
+from gui_motion import slide_in
 from gui_style import LIGHT, SP_LG, SP_MD, SP_SM, STATUS_COLORS, Fonts, truncate_text
 
-SCROLL_W = 8
+SCROLL_W = 10
 MIN_THUMB = 24
 THUMB_INSET = 2
 FIELD_INSET = 2
 MIN_ENTRY_WIDTH = 40
 MIN_BUTTON_WIDTH = 60
-SEGMENT_WIDTH = 34
-PICKER_HEIGHT = 36
-PICKER_PADDING = 4
-TOAST_WIDTH = 300
-TOAST_HEIGHT = 62
-TOAST_AVATAR = 36
+SEGMENT_WIDTH = 42
+PICKER_HEIGHT = 44
+PICKER_PADDING = 5
+TOAST_WIDTH = 370
+TOAST_HEIGHT = 78
+TOAST_AVATAR = 46
 TOAST_MS = 5000
-TOAST_RADIUS = 14
+TOAST_SLIDE_MS = 220
+SPLIT_W = 1
+CARET_BLINK_MS = 530
+TEXT_LIFT = 3
+TOAST_RADIUS = 18
 
 IconPainter = Callable[[tk.Canvas, int, int, str, str], None]
 
@@ -152,9 +157,11 @@ class SlimScrollbar(tk.Canvas):
 class PillInput(tk.Canvas):
     def __init__(
         self, parent: tk.Misc, height: int, hint: str, font: tkfont.Font, padding: int,
-        with_search_icon: bool, on_change: Callable[[], None], surface: str,
+        with_search_icon: bool, on_change: Callable[[], None], surface: str, flat: bool = False,
     ) -> None:
         super().__init__(parent, height=height, highlightthickness=0, bd=0)
+        self.flat = flat
+        self.text_lift = TEXT_LIFT if flat else 0
         self.height = height
         self.hint = hint
         self.font = font
@@ -168,6 +175,9 @@ class PillInput(tk.Canvas):
         self.variable = tk.StringVar()
         self.entry = tk.Entry(self, textvariable=self.variable, font=font, relief="flat", bd=0, highlightthickness=0)
         self.placeholder = tk.Label(self, text=hint, font=font, anchor="w", cursor="xterm")
+        self.caret = tk.Frame(self, width=2, height=font.metrics("linespace"))
+        self._caret_job: str | None = None
+        self._caret_on = True
         self.entry_window = self.create_window(
             padding, height // 2, window=self.entry, anchor="w", width=MIN_ENTRY_WIDTH,
         )
@@ -176,10 +186,12 @@ class PillInput(tk.Canvas):
         self.entry.bind("<FocusIn>", lambda _event: self._set_focus(True))
         self.entry.bind("<FocusOut>", lambda _event: self._set_focus(False))
         self.bind("<Configure>", lambda _event: self.draw())
+        self.bind("<Destroy>", lambda _event: self._stop_blink())
 
     def apply_palette(self, palette: dict[str, str]) -> None:
         self.palette = palette
         self.configure(bg=palette[self.surface])
+        self.caret.configure(bg=palette["text"])
         self.entry.configure(fg=palette["text"], insertbackground=palette["text"])
         self.placeholder.configure(fg=palette["subtle"])
         self.draw()
@@ -191,27 +203,31 @@ class PillInput(tk.Canvas):
             if item != self.entry_window:
                 self.delete(item)
         radius = (height - 2 * FIELD_INSET) // 2
-        if self.focused and not self.dimmed:
-            draw_rounded(self, 0, 0, width, height, height // 2, palette["ring"])
-            border, fill = palette["accent"], palette["field_focus"]
+        if self.flat:
+            fill = palette[self.surface]
         else:
-            border = palette["line"]
-            fill = palette["panel"] if self.dimmed else palette["field"]
-        box = (FIELD_INSET, FIELD_INSET, width - FIELD_INSET, height - FIELD_INSET)
-        draw_rounded_border(self, *box, radius, fill, border)
+            if self.focused and not self.dimmed:
+                draw_rounded(self, 0, 0, width, height, height // 2, palette["ring"])
+                border, fill = palette["accent"], palette["field_focus"]
+            else:
+                border = palette["line"]
+                fill = palette["panel"] if self.dimmed else palette["field"]
+            box = (FIELD_INSET, FIELD_INSET, width - FIELD_INSET, height - FIELD_INSET)
+            draw_rounded_border(self, *box, radius, fill, border)
         if self.with_search_icon:
             paint_search(self, 20, height // 2, palette["subtle"], fill)
         inner_width = max(width - self.padding - SP_LG, MIN_ENTRY_WIDTH)
         cursor = "arrow" if self.dimmed else "xterm"
         self.entry.configure(bg=fill, cursor=cursor, takefocus=0 if self.dimmed else 1)
         self.placeholder.configure(bg=fill, text=truncate_text(self.hint, self.font, inner_width), cursor=cursor)
-        self.coords(self.entry_window, self.padding, height // 2)
+        self.coords(self.entry_window, self.padding, height // 2 - self.text_lift)
         self.itemconfigure(self.entry_window, width=inner_width)
         self.tag_raise(self.entry_window)
         if self.variable.get():
             self.placeholder.place_forget()
         else:
-            self.placeholder.place(x=self.padding, y=height // 2, anchor="w")
+            self.placeholder.place(x=self.padding, y=height // 2 - self.text_lift, anchor="w")
+        self._update_caret()
 
     def _set_focus(self, focused: bool) -> None:
         self.focused = focused
@@ -220,6 +236,48 @@ class PillInput(tk.Canvas):
     def _on_write(self, *_args: object) -> None:
         self.on_change()
         self.draw()
+
+    def _update_caret(self) -> None:
+        empty = not self.variable.get()
+        self.entry.configure(insertwidth=0 if empty else 2)
+        if self.focused and empty:
+            self.caret.configure(bg=self.palette["text"])
+            self._show_caret(True)
+            if self._caret_job is None:
+                self._caret_job = self.after(CARET_BLINK_MS, self._blink)
+        else:
+            self._stop_blink()
+
+    def _show_caret(self, visible: bool) -> None:
+        self._caret_on = visible
+        if visible:
+            self.caret.place(x=self.padding, y=self.height // 2 - self.text_lift, anchor="w")
+            self.caret.lift()
+        else:
+            self.caret.place_forget()
+
+    def _blink(self) -> None:
+        self._caret_job = None
+        try:
+            if not (self.focused and not self.variable.get()):
+                self.caret.place_forget()
+                return
+            self._show_caret(not self._caret_on)
+            self._caret_job = self.after(CARET_BLINK_MS, self._blink)
+        except tk.TclError:
+            return
+
+    def _stop_blink(self) -> None:
+        if self._caret_job is not None:
+            try:
+                self.after_cancel(self._caret_job)
+            except tk.TclError:
+                pass
+            self._caret_job = None
+        try:
+            self.caret.place_forget()
+        except tk.TclError:
+            pass
 
 
 class _PressableCanvas(tk.Canvas):
@@ -356,19 +414,19 @@ class ProfileCard(_PressableCanvas):
             draw_rounded(self, 0, 0, width, self.height, 12, palette["line"])
         elif self.hovered:
             draw_rounded(self, 0, 0, width, self.height, 12, palette["hover"])
-        size = 34
+        size = 44
         x, y = SP_SM, (self.height - size) // 2
         draw_avatar(self, x, y, size, self.name, fonts.bold)
-        draw_presence_dot(self, x + size - 9, y + size - 9, 9, STATUS_COLORS[self.status], palette[self.surface])
+        draw_presence_dot(self, x + size - 12, y + size - 12, 12, STATUS_COLORS[self.status], palette[self.surface])
         text_x = x + size + SP_SM
         room = width - text_x - SP_SM
         self.create_text(
-            text_x, self.height // 2 - 8, text=truncate_text(self.name, fonts.bold, room),
+            text_x, self.height // 2 - 11, text=truncate_text(self.name, fonts.bold, room),
             anchor="w", fill=palette["text"], font=fonts.bold,
         )
         status = self.status.capitalize()
         self.create_text(
-            text_x, self.height // 2 + 9, text=status, anchor="w", fill=palette["muted"], font=fonts.sub,
+            text_x, self.height // 2 + 12, text=status, anchor="w", fill=palette["muted"], font=fonts.sub,
         )
 
 
@@ -381,7 +439,9 @@ class Toast(tk.Canvas):
         self.name = ""
         self.text = ""
         self._job: str | None = None
+        self._stop_slide: Callable[[], None] | None = None
         self.bind("<Button-1>", self._clicked)
+        self.bind("<Destroy>", lambda _event: self._cancel())
 
     def apply_palette(self, palette: dict[str, str]) -> None:
         self.palette = palette
@@ -392,9 +452,14 @@ class Toast(tk.Canvas):
         self.name = name
         self.text = text
         self.draw()
-        self.place(relx=1.0, x=-SP_LG, y=SP_MD, anchor="ne")
-        self.tk.call("raise", str(self))
         self._cancel()
+        distance = TOAST_WIDTH + SP_LG
+        self.place(relx=1.0, x=-SP_LG + distance, y=SP_MD, anchor="ne")
+        self.tk.call("raise", str(self))
+        self._stop_slide = slide_in(
+            self, TOAST_SLIDE_MS,
+            lambda eased: self.place_configure(x=-SP_LG + int(round((1.0 - eased) * distance))),
+        )
         self._job = self.after(TOAST_MS, self.hide)
 
     def hide(self) -> None:
@@ -410,10 +475,13 @@ class Toast(tk.Canvas):
         room = TOAST_WIDTH - text_x - SP_MD
         name = truncate_text(self.name, fonts.bold, room)
         body = truncate_text(self.text, fonts.sub, room)
-        self.create_text(text_x, 22, text=name, anchor="w", fill=palette["text"], font=fonts.bold)
-        self.create_text(text_x, 42, text=body, anchor="w", fill=palette["muted"], font=fonts.sub)
+        self.create_text(text_x, 28, text=name, anchor="w", fill=palette["text"], font=fonts.bold)
+        self.create_text(text_x, 52, text=body, anchor="w", fill=palette["muted"], font=fonts.sub)
 
     def _cancel(self) -> None:
+        if self._stop_slide is not None:
+            self._stop_slide()
+            self._stop_slide = None
         if self._job is not None:
             try:
                 self.after_cancel(self._job)

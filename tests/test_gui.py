@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import queue
 import threading
+import time
 import tkinter as tk
 import unittest
 from unittest.mock import patch
 
 from chat_state import ChatState
+import gui
 from gui_style import THEMES
 from peer_store import Peer
 
@@ -120,6 +123,35 @@ class TestGuiTerminal(unittest.TestCase):
         texts = [line.text for line in window.view.lines]
         self.assertEqual(texts, ["› /help", "Commands: /list"] * 2)
 
+    def test_echo_is_queued_before_the_command_reaches_the_cli(self) -> None:
+        window = self.open()
+        seen = []
+
+        class Spy(queue.Queue):
+            def put(inner, item, *args, **kwargs):
+                seen.append((item, window._out.qsize()))
+                super().put(item, *args, **kwargs)
+
+        window._in = Spy()
+        window.entry.insert(0, "/status away")
+        window._submit()
+        self.assertEqual(seen, [("/status away", 1)])
+
+    def test_typed_status_command_updates_the_profile_card(self) -> None:
+        window = self.open()
+        window.say("[*] Status set to away")
+        window._drain()
+        self.assertEqual(window._status, "away")
+        window.say("[*] Status set to online")
+        window._drain()
+        self.assertEqual(window._status, "online")
+
+    def test_other_info_lines_do_not_change_the_status(self) -> None:
+        window = self.open()
+        window.say("[*] Minh is now away")
+        window._drain()
+        self.assertEqual(window._status, "online")
+
     def test_plain_messages_are_not_echoed_as_commands(self) -> None:
         window = self.open()
         window.entry.insert(0, "hello")
@@ -166,8 +198,13 @@ class TestGuiTerminal(unittest.TestCase):
             self.assertIn(expected, shown)
         fills = [window.peers.itemcget(i, "fill") for i in window.peers.find_all()
                  if window.peers.type(i) == "rectangle"]
-        self.assertIn(window.palette["selected"], fills)
+        self.assertIn(window.palette["accent"], fills)
         self.assertNotIn(window.palette["hover"], fills)
+        active = next(i for i in window.peers.find_all()
+                      if window.peers.type(i) == "rectangle" and window.peers.itemcget(i, "fill") == window.palette["accent"])
+        x0, _, x1, _ = window.peers.coords(active)
+        self.assertEqual(x0, 0)
+        self.assertEqual(x1, window._side_width)
 
     def test_unread_peer_shows_its_latest_message_as_preview(self) -> None:
         window = self.open([ALICE, BOB])
@@ -548,12 +585,179 @@ class TestGuiTerminal(unittest.TestCase):
         window = self.open([ALICE, nhung])
         window.root.geometry("720x520")
         window.root.update()
-        self.assertEqual(window._side_width, 220)
+        self.assertEqual(window._side_width, gui.SIDE_NARROW)
         self.assertGreaterEqual(window.main.winfo_width(), 480)
         self.assertTrue(any(text.endswith("...") for text in window.sidebar_texts()))
-        window.root.geometry("960x640")
+        window.root.geometry("1280x720")
         window.root.update()
-        self.assertEqual(window._side_width, 300)
+        self.assertEqual(window._side_width, gui.SIDE_WIDE)
+
+    def test_commands_can_be_typed_before_any_chat_is_open(self) -> None:
+        window = self.open([])
+        window._refresh()
+        self.assertEqual(window.input_bar.winfo_manager(), "pack")
+        self.assertIn("/help", window.input.hint)
+        window.entry.insert(0, "/help")
+        window._submit()
+        self.assertEqual(window._in.get_nowait(), "/help")
+        window.entry.insert(0, "/list")
+        window._submit()
+        self.assertEqual(window._in.get_nowait(), "/list")
+
+    def test_empty_input_shows_a_blinking_caret_over_the_hint(self) -> None:
+        window = self.open([])
+        window._refresh()
+        window.root.update()
+        field = window.input
+        self.assertEqual(int(field.placeholder.place_info()["x"]), field.padding)
+        self.assertTrue(field.flat)
+        self.assertEqual(window.entry.bind("<KeyPress>"), "")
+        with patch("gui_widgets.CARET_BLINK_MS", 30):
+            field._set_focus(True)
+            seen = set()
+            for _ in range(40):
+                window.root.update()
+                seen.add(bool(field.caret.winfo_manager()))
+                time.sleep(0.02)
+        self.assertEqual(seen, {True, False})
+        field.variable.set("a")
+        window.root.update()
+        self.assertEqual(field.caret.winfo_manager(), "")
+        self.assertGreater(int(window.entry.cget("insertwidth")), 0)
+        field.variable.set("")
+        field._set_focus(False)
+        window.root.update()
+        self.assertEqual(field.caret.winfo_manager(), "")
+
+    def test_sidebar_can_be_dragged_and_reset(self) -> None:
+        window = self.open([ALICE])
+        window.root.geometry("1400x800")
+        window.root.update()
+        left = window.root.winfo_rootx()
+        window._drag_side(left + 450)
+        window.root.update()
+        self.assertEqual(window._side_width, 450)
+        self.assertEqual(window.side.winfo_width(), 450)
+        window._drag_side(left + 5000)
+        self.assertEqual(window._side_width, gui.SIDE_MAX)
+        window._drag_side(left + 10)
+        self.assertEqual(window._side_width, gui.SIDE_MIN)
+        window._reset_side()
+        self.assertEqual(window._side_width, gui.SIDE_WIDE)
+
+    def test_leaving_a_chat_clears_the_old_messages_from_the_view(self) -> None:
+        window = self.open([ALICE])
+        window.state.switch_to(ALICE.peer_id)
+        window._refresh()
+        window.say("[Alice] hello from alice")
+        window.say("[Me] hi alice")
+        window._drain()
+        self.assertEqual(window.view.message_texts(), ["hello from alice", "hi alice"])
+        window.say("[*] Chat with Alice closed")
+        window._drain()
+        window.state.leave()
+        window._refresh()
+        window.say("[*] No active chat. Use /chat <name|number>")
+        window._drain()
+        self.assertEqual(window.view.message_texts(), [])
+        self.assertNotIn("hello from alice", window.log_text())
+        self.assertIn("Chat with Alice closed", window.log_text())
+        self.assertIn("No active chat", window.log_text())
+
+    def test_peer_going_offline_keeps_the_conversation(self) -> None:
+        window = self.open([ALICE])
+        window.state.switch_to(ALICE.peer_id)
+        window._refresh()
+        window.say("[Alice] hello from alice")
+        window._drain()
+        window.store.peers.clear()
+        window.say("[*] Alice is offline")
+        window._drain()
+        window._refresh()
+        self.assertIn("hello from alice", window.view.message_texts())
+        self.assertIn("Alice is offline", window.log_text())
+
+    def test_thin_divider_can_be_grabbed_from_a_few_pixels_either_side(self) -> None:
+        from types import SimpleNamespace
+
+        window = self.open([ALICE])
+        window.root.geometry("1400x800")
+        window.root.update()
+        edge = window.root.winfo_rootx() + window._side_width
+        self.assertEqual(window._split_target(edge), "side")
+        self.assertEqual(window._split_target(edge - 3), "side")
+        self.assertEqual(window._split_target(edge + 3), "side")
+        self.assertIsNone(window._split_target(edge + 30))
+        window._on_split_press(SimpleNamespace(x_root=edge))
+        for step in range(1, 81, 10):
+            window._on_split_motion(SimpleNamespace(x_root=edge + step))
+        window.root.update()
+        self.assertEqual(window._side_width, gui.SIDE_WIDE + 71)
+        window._on_split_release(SimpleNamespace(x_root=edge + 71))
+        window._on_split_motion(SimpleNamespace(x_root=edge + 300))
+        self.assertEqual(window._side_width, gui.SIDE_WIDE + 71)
+        window._on_split_double(SimpleNamespace(x_root=window.root.winfo_rootx() + window._side_width))
+        self.assertEqual(window._side_width, gui.SIDE_WIDE)
+        window._toggle_info()
+        window.root.update()
+        info_edge = window.root.winfo_rootx() + window.root.winfo_width() - (window._info_width + gui.SPLIT_W)
+        self.assertEqual(window._split_target(info_edge + 2), "info")
+
+    def test_message_bubbles_stop_growing_on_wide_windows(self) -> None:
+        from gui_chat import LogLine, MAX_TEXT_WIDTH, PAD_X
+
+        window = self.open([ALICE])
+        window.root.geometry("1800x900")
+        window.root.update()
+        window.view.append(LogLine("other", "Bob", "tin dài " * 200, "10:00", 1.0, "2026-11-30"))
+        window.root.update()
+        left, _, right, _ = window.view.canvas.bbox("shape0")
+        self.assertLessEqual(right - left, MAX_TEXT_WIDTH + 2 * PAD_X + 4)
+        self.assertGreater(right - left, 300)
+
+    def test_dragged_sidebar_width_survives_window_resize(self) -> None:
+        window = self.open([ALICE])
+        window.root.geometry("1400x800")
+        window.root.update()
+        window._drag_side(window.root.winfo_rootx() + 450)
+        window.root.geometry("1250x800")
+        window.root.update()
+        self.assertEqual(window._side_width, 450)
+        window.root.geometry("820x600")
+        window.root.update()
+        self.assertGreaterEqual(window.main.winfo_width(), gui.MAIN_MIN - 40)
+
+    def test_info_panel_can_be_dragged_and_reset(self) -> None:
+        window = self.open([ALICE])
+        window.root.geometry("1500x800")
+        window.root.update()
+        window._toggle_info()
+        window.root.update()
+        right = window.root.winfo_rootx() + window.root.winfo_width()
+        window._drag_info(right - 420)
+        window.root.update()
+        self.assertGreater(window._info_width, 400)
+        self.assertEqual(window.info_frame.winfo_width(), window._info_width + gui.SPLIT_W)
+        window._drag_info(right - 5000)
+        self.assertLessEqual(window._info_width, gui.INFO_MAX_WIDTH)
+        window._drag_info(right - 10)
+        self.assertEqual(window._info_width, gui.INFO_MIN_WIDTH)
+        window._reset_info()
+        self.assertEqual(window._info_width, gui.INFO_WIDTH)
+
+    def test_zoom_changes_message_font_within_limits_and_resets(self) -> None:
+        window = self.open([ALICE])
+        base = window.fonts.body.cget("size")
+        window._zoom(1)
+        self.assertEqual(window.fonts.body.cget("size"), base + 1)
+        for _ in range(40):
+            window._zoom(1)
+        self.assertEqual(window.fonts.body.cget("size"), gui.ZOOM_MAX)
+        for _ in range(40):
+            window._zoom(-1)
+        self.assertEqual(window.fonts.body.cget("size"), gui.ZOOM_MIN)
+        window._zoom(0)
+        self.assertEqual(window.fonts.body.cget("size"), base)
 
     def test_long_peer_name_is_truncated_with_ellipsis(self) -> None:
         long_name = "NguyenThiHongNhungWithAVeryLongDisplayName"
