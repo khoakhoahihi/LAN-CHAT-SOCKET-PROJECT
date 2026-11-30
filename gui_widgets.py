@@ -25,6 +25,7 @@ TOAST_MS = 5000
 TOAST_SLIDE_MS = 220
 SPLIT_W = 1
 CARET_BLINK_MS = 530
+TEXT_LIFT = 3
 TOAST_RADIUS = 18
 
 IconPainter = Callable[[tk.Canvas, int, int, str, str], None]
@@ -160,6 +161,7 @@ class PillInput(tk.Canvas):
     ) -> None:
         super().__init__(parent, height=height, highlightthickness=0, bd=0)
         self.flat = flat
+        self.text_lift = TEXT_LIFT if flat else 0
         self.height = height
         self.hint = hint
         self.font = font
@@ -218,13 +220,13 @@ class PillInput(tk.Canvas):
         cursor = "arrow" if self.dimmed else "xterm"
         self.entry.configure(bg=fill, cursor=cursor, takefocus=0 if self.dimmed else 1)
         self.placeholder.configure(bg=fill, text=truncate_text(self.hint, self.font, inner_width), cursor=cursor)
-        self.coords(self.entry_window, self.padding, height // 2)
+        self.coords(self.entry_window, self.padding, height // 2 - self.text_lift)
         self.itemconfigure(self.entry_window, width=inner_width)
         self.tag_raise(self.entry_window)
         if self.variable.get():
             self.placeholder.place_forget()
         else:
-            self.placeholder.place(x=self.padding, y=height // 2, anchor="w")
+            self.placeholder.place(x=self.padding, y=height // 2 - self.text_lift, anchor="w")
         self._update_caret()
 
     def _set_focus(self, focused: bool) -> None:
@@ -249,7 +251,7 @@ class PillInput(tk.Canvas):
     def _show_caret(self, visible: bool) -> None:
         self._caret_on = visible
         if visible:
-            self.caret.place(x=self.padding, y=self.height // 2, anchor="w")
+            self.caret.place(x=self.padding, y=self.height // 2 - self.text_lift, anchor="w")
             self.caret.lift()
         else:
             self.caret.place_forget()
