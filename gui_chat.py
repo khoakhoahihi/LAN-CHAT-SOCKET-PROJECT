@@ -33,7 +33,7 @@ CHIP_PAD_X = SP_MD
 CHIP_PAD_Y = SP_XS
 BOTTOM_PAD = SP_MD
 SCROLL_STEP = 1
-RESIZE_DELAY_MS = 40
+RESIZE_DELAY_MS = 120
 MESSAGE_KINDS = ("mine", "other")
 NOTICE_KINDS = ("info", "error", "plain")
 
@@ -120,6 +120,11 @@ class ConversationView(tk.Frame):
         self._wallpaper_rows = 0
         self._layout_from(0)
         self.scroll_to_end()
+
+    def clear(self) -> None:
+        self.lines.clear()
+        self.dropped = 0
+        self.render_all()
 
     def message_texts(self) -> list[str]:
         return [line.text for line in self.lines if line.kind in MESSAGE_KINDS]
@@ -214,7 +219,7 @@ class ConversationView(tk.Frame):
             self._resize_job = self.after(RESIZE_DELAY_MS, self._relayout)
         self._apply_geometry()
         if stuck_to_bottom:
-            self.scroll_to_end()
+            self.canvas.yview_moveto(1.0)
 
     def _relayout(self) -> None:
         self._resize_job = None

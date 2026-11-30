@@ -645,6 +645,22 @@ class TestGuiTerminal(unittest.TestCase):
         window._reset_side()
         self.assertEqual(window._side_width, gui.SIDE_WIDE)
 
+    def test_leaving_a_chat_clears_the_old_messages_from_the_view(self) -> None:
+        window = self.open([ALICE])
+        window.state.switch_to(ALICE.peer_id)
+        window._refresh()
+        window.say("[Alice] hello from alice")
+        window.say("[Me] hi alice")
+        window._drain()
+        self.assertEqual(window.view.message_texts(), ["hello from alice", "hi alice"])
+        window.state.leave()
+        window._refresh()
+        window.say("[*] No active chat. Use /chat <name|number>")
+        window._drain()
+        self.assertEqual(window.view.message_texts(), [])
+        self.assertNotIn("hello from alice", window.log_text())
+        self.assertIn("No active chat", window.log_text())
+
     def test_thin_divider_can_be_grabbed_from_a_few_pixels_either_side(self) -> None:
         from types import SimpleNamespace
 
@@ -657,12 +673,13 @@ class TestGuiTerminal(unittest.TestCase):
         self.assertEqual(window._split_target(edge + 3), "side")
         self.assertIsNone(window._split_target(edge + 30))
         window._on_split_press(SimpleNamespace(x_root=edge))
-        window._on_split_motion(SimpleNamespace(x_root=edge + 80))
+        for step in range(1, 81, 10):
+            window._on_split_motion(SimpleNamespace(x_root=edge + step))
         window.root.update()
-        self.assertEqual(window._side_width, gui.SIDE_WIDE + 80)
-        window._on_split_release(SimpleNamespace(x_root=edge + 80))
+        self.assertEqual(window._side_width, gui.SIDE_WIDE + 71)
+        window._on_split_release(SimpleNamespace(x_root=edge + 71))
         window._on_split_motion(SimpleNamespace(x_root=edge + 300))
-        self.assertEqual(window._side_width, gui.SIDE_WIDE + 80)
+        self.assertEqual(window._side_width, gui.SIDE_WIDE + 71)
         window._on_split_double(SimpleNamespace(x_root=window.root.winfo_rootx() + window._side_width))
         self.assertEqual(window._side_width, gui.SIDE_WIDE)
         window._toggle_info()

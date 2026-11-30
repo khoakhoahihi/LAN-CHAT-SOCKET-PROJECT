@@ -122,6 +122,8 @@ class GuiTerminal:
         self._side_width = SIDE_WIDE
         self._side_user: int | None = None
         self._split_drag: str | None = None
+        self._split_x: int | None = None
+        self._split_job: str | None = None
         self._info_width = INFO_WIDTH
         self.palette = LIGHT
         self._enable_sharp_text()
@@ -459,17 +461,28 @@ class GuiTerminal:
         return None
 
     def _on_split_motion(self, event: tk.Event) -> None:
-        if self._split_drag == "side":
-            self._drag_side(event.x_root)
-        elif self._split_drag == "info":
-            self._drag_info(event.x_root)
-        else:
+        if self._split_drag is None:
             self.root.configure(cursor="sb_h_double_arrow" if self._split_target(event.x_root) else "")
+            return
+        self._split_x = event.x_root
+        if self._split_job is None:
+            self._split_job = self.root.after_idle(self._flush_split)
+
+    def _flush_split(self) -> None:
+        self._split_job = None
+        if self._split_x is None:
+            return
+        x_root, self._split_x = self._split_x, None
+        if self._split_drag == "side":
+            self._drag_side(x_root)
+        elif self._split_drag == "info":
+            self._drag_info(x_root)
 
     def _on_split_press(self, event: tk.Event) -> None:
         self._split_drag = self._split_target(event.x_root)
 
     def _on_split_release(self, _event: tk.Event) -> None:
+        self._flush_split()
         self._split_drag = None
 
     def _on_split_double(self, event: tk.Event) -> None:
@@ -485,7 +498,6 @@ class GuiTerminal:
         self._side_width = width
         self.side.configure(width=width)
         self.peers.configure(width=width)
-        self._draw_peers()
 
     def _drag_side(self, x_root: int) -> None:
         taken = self._info_width + SPLIT_W if self._info_open else 0
@@ -699,6 +711,7 @@ class GuiTerminal:
         self._peer_names = [row.name for row in rows]
         self._partner = partner
         if not was_empty and not partner:
+            self.view.clear()
             self._empty_since = self.view.total_lines()
         self._draw_peers()
         self._update_header(partner)
