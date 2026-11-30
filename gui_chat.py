@@ -18,6 +18,7 @@ WRAP_SHARE = 0.65
 MIN_WRAP_WIDTH = 120
 MIN_LOG_WIDTH = 360
 R_BUBBLE = 18
+MAX_TEXT_WIDTH = 510
 PAD_X = 12
 PAD_Y = 7
 R_TOUCH = 6
@@ -331,7 +332,7 @@ class ConversationView(tk.Frame):
         mine = line.kind == "mine"
         is_first = not self._same_group(index - 1, index)
         is_last = not self._same_group(index, index + 1)
-        max_width = max(int(max(self.width - 2 * SP_LG, MIN_LOG_WIDTH) * WRAP_SHARE) - 2 * PAD_X, MIN_WRAP_WIDTH)
+        max_width = max(min(int(max(self.width - 2 * SP_LG, MIN_LOG_WIDTH) * WRAP_SHARE) - 2 * PAD_X, MAX_TEXT_WIDTH), MIN_WRAP_WIDTH)
         tags = (tag, "content")
 
         text_id = canvas.create_text(

@@ -645,6 +645,43 @@ class TestGuiTerminal(unittest.TestCase):
         window._reset_side()
         self.assertEqual(window._side_width, gui.SIDE_WIDE)
 
+    def test_thin_divider_can_be_grabbed_from_a_few_pixels_either_side(self) -> None:
+        from types import SimpleNamespace
+
+        window = self.open([ALICE])
+        window.root.geometry("1400x800")
+        window.root.update()
+        edge = window.root.winfo_rootx() + window._side_width
+        self.assertEqual(window._split_target(edge), "side")
+        self.assertEqual(window._split_target(edge - 3), "side")
+        self.assertEqual(window._split_target(edge + 3), "side")
+        self.assertIsNone(window._split_target(edge + 30))
+        window._on_split_press(SimpleNamespace(x_root=edge))
+        window._on_split_motion(SimpleNamespace(x_root=edge + 80))
+        window.root.update()
+        self.assertEqual(window._side_width, gui.SIDE_WIDE + 80)
+        window._on_split_release(SimpleNamespace(x_root=edge + 80))
+        window._on_split_motion(SimpleNamespace(x_root=edge + 300))
+        self.assertEqual(window._side_width, gui.SIDE_WIDE + 80)
+        window._on_split_double(SimpleNamespace(x_root=window.root.winfo_rootx() + window._side_width))
+        self.assertEqual(window._side_width, gui.SIDE_WIDE)
+        window._toggle_info()
+        window.root.update()
+        info_edge = window.root.winfo_rootx() + window.root.winfo_width() - (window._info_width + gui.SPLIT_W)
+        self.assertEqual(window._split_target(info_edge + 2), "info")
+
+    def test_message_bubbles_stop_growing_on_wide_windows(self) -> None:
+        from gui_chat import LogLine, MAX_TEXT_WIDTH, PAD_X
+
+        window = self.open([ALICE])
+        window.root.geometry("1800x900")
+        window.root.update()
+        window.view.append(LogLine("other", "Bob", "tin dài " * 200, "10:00", 1.0, "2026-11-30"))
+        window.root.update()
+        left, _, right, _ = window.view.canvas.bbox("shape0")
+        self.assertLessEqual(right - left, MAX_TEXT_WIDTH + 2 * PAD_X + 4)
+        self.assertGreater(right - left, 300)
+
     def test_dragged_sidebar_width_survives_window_resize(self) -> None:
         window = self.open([ALICE])
         window.root.geometry("1400x800")

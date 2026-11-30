@@ -22,7 +22,7 @@ from gui_style import (
     Fonts, classify, truncate_text,
 )
 from gui_widgets import (
-    SCROLL_W, SPLIT_W, IconButton, PillButton, PillInput, ProfileCard, SlimScrollbar, Splitter, ThemePicker, Toast,
+    SCROLL_W, SPLIT_W, IconButton, PillButton, PillInput, ProfileCard, SlimScrollbar, ThemePicker, Toast,
     paint_close, paint_file, paint_info, paint_moon, paint_plus, paint_send, paint_snowflake, paint_sun,
 )
 
@@ -41,6 +41,7 @@ SIDE_NARROW = 290
 SIDE_MIN = 290
 SIDE_MAX = 560
 MAIN_MIN = 360
+SPLIT_GRAB = 4
 MID_BELOW = 1100
 NARROW_BELOW = 940
 HEADER_H = 76
@@ -120,6 +121,7 @@ class GuiTerminal:
         self._send_active = False
         self._side_width = SIDE_WIDE
         self._side_user: int | None = None
+        self._split_drag: str | None = None
         self._info_width = INFO_WIDTH
         self.palette = LIGHT
         self._enable_sharp_text()
@@ -137,6 +139,10 @@ class GuiTerminal:
         self.root.bind("<Configure>", self._on_root_resize)
         for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.root.bind_all(sequence, self._wheel)
+        self.root.bind_all("<Motion>", self._on_split_motion, add="+")
+        self.root.bind_all("<ButtonPress-1>", self._on_split_press, add="+")
+        self.root.bind_all("<ButtonRelease-1>", self._on_split_release, add="+")
+        self.root.bind_all("<Double-Button-1>", self._on_split_double, add="+")
         self.root.bind_all("<Escape>", self._on_escape)
         self.root.bind_all("<Control-k>", self._on_search_shortcut)
         for sequence in ("<Control-plus>", "<Control-equal>", "<Control-KP_Add>"):
@@ -265,9 +271,7 @@ class GuiTerminal:
         self.profile.pack(side="left", fill="x", expand=True)
         self.status_button = self.profile
         self._themed.extend((self.profile, self.theme_picker))
-        self.side_splitter = Splitter(self.root, self._drag_side, self._reset_side, "panel", "bg")
-        self.side_splitter.pack(side="left", fill="y")
-        self._themed.append(self.side_splitter)
+        self._hairline(self.root, vertical=True, side="left", fill="y")
 
     def _build_chat(self) -> None:
         self.main = self._paint(tk.Frame(self.root), bg="surface")
@@ -360,9 +364,7 @@ class GuiTerminal:
     def _build_info(self) -> None:
         self.info_frame = self._paint(tk.Frame(self.root, width=self._info_width + SPLIT_W), bg="panel")
         self.info_frame.pack_propagate(False)
-        self.info_splitter = Splitter(self.info_frame, self._drag_info, self._reset_info, "bg", "panel")
-        self.info_splitter.pack(side="left", fill="y")
-        self._themed.append(self.info_splitter)
+        self._hairline(self.info_frame, vertical=True, side="left", fill="y")
         self.info = InfoPanel(self.info_frame, self.fonts, self.downloads)
         self.info.pack(side="left", fill="both", expand=True)
         self._themed.append(self.info)
@@ -446,6 +448,37 @@ class GuiTerminal:
             side_width = SIDE_WIDE
         self._apply_side(side_width)
 
+    def _split_target(self, x_root: int) -> str | None:
+        left = self.root.winfo_rootx()
+        if abs(x_root - (left + self._side_width)) <= SPLIT_GRAB:
+            return "side"
+        if self._info_open:
+            edge = left + self.root.winfo_width() - (self._info_width + SPLIT_W)
+            if abs(x_root - edge) <= SPLIT_GRAB:
+                return "info"
+        return None
+
+    def _on_split_motion(self, event: tk.Event) -> None:
+        if self._split_drag == "side":
+            self._drag_side(event.x_root)
+        elif self._split_drag == "info":
+            self._drag_info(event.x_root)
+        else:
+            self.root.configure(cursor="sb_h_double_arrow" if self._split_target(event.x_root) else "")
+
+    def _on_split_press(self, event: tk.Event) -> None:
+        self._split_drag = self._split_target(event.x_root)
+
+    def _on_split_release(self, _event: tk.Event) -> None:
+        self._split_drag = None
+
+    def _on_split_double(self, event: tk.Event) -> None:
+        target = self._split_target(event.x_root)
+        if target == "side":
+            self._reset_side()
+        elif target == "info":
+            self._reset_info()
+
     def _apply_side(self, width: int) -> None:
         if width == self._side_width:
             return
@@ -513,6 +546,8 @@ class GuiTerminal:
         return "break"
 
     def _on_peer_click(self, event: tk.Event) -> None:
+        if self._split_target(event.x_root):
+            return
         self._open_chat(int(self.peers.canvasy(event.y) // ROW_HEIGHT))
 
     def _on_peer_motion(self, event: tk.Event) -> None:

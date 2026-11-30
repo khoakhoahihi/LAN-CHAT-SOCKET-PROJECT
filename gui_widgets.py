@@ -23,7 +23,7 @@ TOAST_HEIGHT = 78
 TOAST_AVATAR = 46
 TOAST_MS = 5000
 TOAST_SLIDE_MS = 220
-SPLIT_W = 5
+SPLIT_W = 1
 CARET_BLINK_MS = 530
 TOAST_RADIUS = 18
 
@@ -557,59 +557,3 @@ class ThemePicker(tk.Canvas):
         name = self.theme_at(event.x)
         if name is not None:
             self.on_select(name)
-
-
-class Splitter(tk.Canvas):
-    def __init__(
-        self, parent: tk.Misc, on_drag: Callable[[int], None], on_reset: Callable[[], None],
-        left: str, right: str,
-    ) -> None:
-        super().__init__(parent, width=SPLIT_W, highlightthickness=0, bd=0, cursor="sb_h_double_arrow")
-        self.on_drag = on_drag
-        self.on_reset = on_reset
-        self.left = left
-        self.right = right
-        self.palette = LIGHT
-        self.hot = False
-        self.dragging = False
-        self.bind("<Configure>", lambda _event: self.draw())
-        self.bind("<Enter>", lambda _event: self._set_hot(True))
-        self.bind("<Leave>", self._on_leave)
-        self.bind("<ButtonPress-1>", self._on_press)
-        self.bind("<B1-Motion>", lambda event: self.on_drag(event.x_root))
-        self.bind("<ButtonRelease-1>", self._on_release)
-        self.bind("<Double-Button-1>", lambda _event: self.on_reset())
-
-    def apply_palette(self, palette: dict[str, str]) -> None:
-        self.palette = palette
-        self.configure(bg=palette[self.right])
-        self.draw()
-
-    def draw(self) -> None:
-        palette = self.palette
-        height = max(self.winfo_height(), 1)
-        self.delete("all")
-        self.create_rectangle(0, 0, 2, height, fill=palette[self.left], outline="")
-        self.create_rectangle(3, 0, SPLIT_W, height, fill=palette[self.right], outline="")
-        if self.hot:
-            self.create_rectangle(1, 0, 4, height, fill=palette["accent"], outline="")
-        else:
-            self.create_rectangle(2, 0, 3, height, fill=palette["line"], outline="")
-
-    def _set_hot(self, value: bool) -> None:
-        if self.hot != value:
-            self.hot = value
-            self.draw()
-
-    def _on_leave(self, _event: tk.Event) -> None:
-        if not self.dragging:
-            self._set_hot(False)
-
-    def _on_press(self, _event: tk.Event) -> None:
-        self.dragging = True
-        self._set_hot(True)
-
-    def _on_release(self, event: tk.Event) -> None:
-        self.dragging = False
-        inside = 0 <= event.x < SPLIT_W and 0 <= event.y < self.winfo_height()
-        self._set_hot(inside)
