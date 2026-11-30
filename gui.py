@@ -67,6 +67,7 @@ TRANSFER_START = re.compile(r"(?:Sending|Receiving) (.+) \((.+)\) \.\.\.")
 SENT_DONE = re.compile(r"Sent (.+) \.\.\. 100%  Done\.")
 RECEIVED_DONE = re.compile(r"Received (.+) -> (.+)")
 NEW_MESSAGE = re.compile(r"New message from (.+) \((\d+) unread\)")
+STATUS_SET = re.compile(r"Status set to (online|away)")
 TRANSFER_STEP = re.compile(r"(.+)  (\d+)%")
 TRANSFER_DONE_PREFIXES = ("Sent ", "Received ")
 
@@ -464,10 +465,10 @@ class GuiTerminal:
     def _submit(self, _event: object = None) -> None:
         text = self.entry.get().strip()
         if text:
-            self._in.put(text)
-            self.entry.delete(0, "end")
             if text.startswith("/"):
                 self._out.put(f"[*] › {text}")
+            self._in.put(text)
+            self.entry.delete(0, "end")
             if text.startswith("/send "):
                 self._remember_outgoing(text[6:].strip().strip("\"'"))
 
@@ -547,11 +548,18 @@ class GuiTerminal:
                 kind, who, text = classify(raw, self.name)
                 if self._consume_transfer_notice(kind, text):
                     continue
+                self._sync_status(kind, text)
                 line = LogLine(kind, who, text, time.strftime("%H:%M"), time.time(), time.strftime("%Y-%m-%d"))
                 self.view.append(line)
                 self._remember_preview(line)
                 self._maybe_toast(line)
         self._sync_empty_view()
+
+    def _sync_status(self, kind: str, text: str) -> None:
+        match = STATUS_SET.fullmatch(text) if kind == "info" else None
+        if match is not None and match[1] != self._status:
+            self._status = match[1]
+            self._update_footer_buttons()
 
     def _remember_preview(self, line: LogLine) -> None:
         first_line = line.text.split("\n")[0]

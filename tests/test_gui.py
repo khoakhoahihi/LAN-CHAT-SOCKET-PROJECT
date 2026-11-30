@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import queue
 import threading
 import tkinter as tk
 import unittest
@@ -119,6 +120,35 @@ class TestGuiTerminal(unittest.TestCase):
         window._drain()
         texts = [line.text for line in window.view.lines]
         self.assertEqual(texts, ["› /help", "Commands: /list"] * 2)
+
+    def test_echo_is_queued_before_the_command_reaches_the_cli(self) -> None:
+        window = self.open()
+        seen = []
+
+        class Spy(queue.Queue):
+            def put(inner, item, *args, **kwargs):
+                seen.append((item, window._out.qsize()))
+                super().put(item, *args, **kwargs)
+
+        window._in = Spy()
+        window.entry.insert(0, "/status away")
+        window._submit()
+        self.assertEqual(seen, [("/status away", 1)])
+
+    def test_typed_status_command_updates_the_profile_card(self) -> None:
+        window = self.open()
+        window.say("[*] Status set to away")
+        window._drain()
+        self.assertEqual(window._status, "away")
+        window.say("[*] Status set to online")
+        window._drain()
+        self.assertEqual(window._status, "online")
+
+    def test_other_info_lines_do_not_change_the_status(self) -> None:
+        window = self.open()
+        window.say("[*] Minh is now away")
+        window._drain()
+        self.assertEqual(window._status, "online")
 
     def test_plain_messages_are_not_echoed_as_commands(self) -> None:
         window = self.open()
