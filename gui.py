@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from tkinter import filedialog
 from typing import NamedTuple
 
-from gui_chat import ConversationView, LogLine
+from gui_chat import MESSAGE_KINDS, ConversationView, LogLine
 from gui_info import INFO_MAX_WIDTH, INFO_MIN_WIDTH, INFO_WIDTH, InfoPanel, SharedFile
 from gui_festive import GARLAND_HEIGHT, TILE, draw_garland, draw_holly, draw_tree, draw_wallpaper
 from gui_shapes import draw_avatar, draw_circle, draw_presence_dot, draw_rounded, draw_rounded_border
@@ -28,6 +28,7 @@ from gui_widgets import (
 
 POLL_MS = 100
 WHEEL_PIXELS = 72
+HISTORY_LIMIT = 500
 ZOOM_MIN = 10
 ZOOM_MAX = 22
 CLOSE_DELAY_MS = 400
@@ -121,6 +122,7 @@ class GuiTerminal:
         self._send_active = False
         self._side_width = SIDE_WIDE
         self._side_user: int | None = None
+        self._history: dict[str, list[LogLine]] = {}
         self._split_drag: str | None = None
         self._split_x: int | None = None
         self._split_job: str | None = None
@@ -670,6 +672,7 @@ class GuiTerminal:
                 self._sync_status(kind, text)
                 line = LogLine(kind, who, text, time.strftime("%H:%M"), time.time(), time.strftime("%Y-%m-%d"))
                 self.view.append(line)
+                self._record(line)
                 self._remember_preview(line)
                 self._maybe_toast(line)
         self._sync_empty_view()
@@ -679,6 +682,18 @@ class GuiTerminal:
         if match is not None and match[1] != self._status:
             self._status = match[1]
             self._update_footer_buttons()
+
+    def _record(self, line: LogLine) -> None:
+        current = self.state.current
+        if line.kind not in MESSAGE_KINDS or current is None:
+            return
+        history = self._history.setdefault(current, [])
+        history.append(line)
+        if len(history) > HISTORY_LIMIT:
+            del history[: len(history) - HISTORY_LIMIT]
+
+    def _show_history(self, peer_id: str) -> None:
+        self.view.clear(self._history.get(peer_id, []) + self.view.trailing_notices())
 
     def _remember_preview(self, line: LogLine) -> None:
         first_line = line.text.split("\n")[0]
@@ -709,7 +724,9 @@ class GuiTerminal:
         self._signature = signature
         self._rows = rows
         self._peer_names = [row.name for row in rows]
-        self._partner = partner
+        previous, self._partner = self._partner, partner
+        if partner is not None and (previous is None or previous.peer_id != partner.peer_id):
+            self._show_history(partner.peer_id)
         if not was_empty and not partner:
             if current is None:
                 self.view.clear(self.view.trailing_notices())
