@@ -203,7 +203,7 @@ class TestGuiTerminal(unittest.TestCase):
                       if window.peers.type(i) == "rectangle" and window.peers.itemcget(i, "fill") == window.palette["accent"])
         x0, _, x1, _ = window.peers.coords(active)
         self.assertEqual(x0, 0)
-        self.assertEqual(x1, window._side_width - 10)
+        self.assertEqual(x1, window._side_width)
 
     def test_unread_peer_shows_its_latest_message_as_preview(self) -> None:
         window = self.open([ALICE, BOB])
@@ -590,6 +590,18 @@ class TestGuiTerminal(unittest.TestCase):
         window.root.geometry("1280x720")
         window.root.update()
         self.assertEqual(window._side_width, gui.SIDE_WIDE)
+
+    def test_message_bar_is_hidden_until_a_chat_is_open(self) -> None:
+        window = self.open([ALICE])
+        window._refresh()
+        self.assertEqual(window.input_bar.winfo_manager(), "")
+        window.state.switch_to(ALICE.peer_id)
+        window._refresh()
+        self.assertEqual(window.input_bar.winfo_manager(), "pack")
+        self.assertEqual(window.input_line.winfo_manager(), "pack")
+        window.state.switch_to(None)
+        window._refresh()
+        self.assertEqual(window.input_bar.winfo_manager(), "")
 
     def test_sidebar_can_be_dragged_and_reset(self) -> None:
         window = self.open([ALICE])

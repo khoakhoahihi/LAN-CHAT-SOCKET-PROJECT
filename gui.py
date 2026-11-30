@@ -207,13 +207,14 @@ class GuiTerminal:
         self._paints.append((widget, mapping))
         return widget
 
-    def _hairline(self, parent: tk.Misc, vertical: bool = False, **pack: object) -> None:
+    def _hairline(self, parent: tk.Misc, vertical: bool = False, **pack: object) -> tk.Frame:
         line = self._paint(tk.Frame(parent), bg="line")
         if vertical:
             line.configure(width=1)
         else:
             line.configure(height=1)
         line.pack(**pack)
+        return line
 
     def _build_side(self) -> None:
         self.side = self._paint(tk.Frame(self.root, width=SIDE_WIDE), bg="panel")
@@ -244,12 +245,12 @@ class GuiTerminal:
         body = self._paint(tk.Frame(self.side), bg="panel")
         body.pack(fill="both", expand=True)
         self.peers = self._paint(
-            tk.Canvas(body, width=SIDE_WIDE - SCROLL_W, highlightthickness=0, bd=0), bg="panel",
+            tk.Canvas(body, width=SIDE_WIDE, highlightthickness=0, bd=0), bg="panel",
         )
         self._peers_smooth = SmoothScroller(self.peers)
         self.peers_scroll = SlimScrollbar(body, self.peers, "panel")
-        self.peers_scroll.pack(side="right", fill="y")
-        self.peers.pack(side="left", fill="both", expand=True)
+        self.peers.pack(fill="both", expand=True)
+        self.peers_scroll.place(relx=1.0, rely=0.0, relheight=1.0, anchor="ne")
         self.peers.bind("<Configure>", lambda _event: self._draw_peers())
         self.peers.bind("<Button-1>", self._on_peer_click)
         self.peers.bind("<Motion>", self._on_peer_motion)
@@ -342,7 +343,7 @@ class GuiTerminal:
 
         self.input_bar = self._paint(tk.Frame(self.main, padx=SP_LG, pady=SP_MD), bg="surface")
         self.input_bar.pack(side="bottom", fill="x")
-        self._hairline(self.main, side="bottom", fill="x")
+        self.input_line = self._hairline(self.main, side="bottom", fill="x")
         self.file_button = IconButton(self.input_bar, ATTACH_SIZE, paint_plus, self._send_file, "surface", accent=False)
         self.file_button.pack(side="left", padx=(0, SP_SM))
         self.input = PillInput(
@@ -451,7 +452,7 @@ class GuiTerminal:
             return
         self._side_width = width
         self.side.configure(width=width)
-        self.peers.configure(width=width - SCROLL_W)
+        self.peers.configure(width=width)
         self._draw_peers()
 
     def _drag_side(self, x_root: int) -> None:
@@ -685,7 +686,7 @@ class GuiTerminal:
     def _draw_peers(self) -> None:
         canvas, palette = self.peers, self.palette
         canvas.delete("all")
-        width = self._side_width - SCROLL_W
+        width = self._side_width
         flake = palette["flake"]
         if flake:
             height = max(canvas.winfo_height(), len(self._rows) * ROW_HEIGHT)
@@ -758,8 +759,18 @@ class GuiTerminal:
         self.info.set_partner(partner)
         self.partner_sub.configure(text=truncate_text(subtitle, self.fonts.sub, available))
         self.input.dimmed = self._empty_visible
+        self._show_input(partner is not None)
         self._sync_empty_view()
         self.input.draw()
+
+    def _show_input(self, visible: bool) -> None:
+        shown = bool(self.input_bar.winfo_manager())
+        if visible and not shown:
+            self.input_bar.pack(side="bottom", fill="x", before=self.chat_body)
+            self.input_line.pack(side="bottom", fill="x", before=self.chat_body)
+        elif not visible and shown:
+            self.input_line.pack_forget()
+            self.input_bar.pack_forget()
 
     def _draw_header_avatar(self, partner: object) -> None:
         canvas = self.header_avatar
