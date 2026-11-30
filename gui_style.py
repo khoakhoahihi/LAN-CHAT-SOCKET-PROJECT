@@ -13,7 +13,7 @@ SP_XL = 30
 F_TIME = 9
 F_SUB = 10
 F_BTN = 11
-F_BODY = 13
+F_BODY = 12
 F_TITLE = 15
 F_EMPTY = 17
 

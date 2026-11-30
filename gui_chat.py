@@ -17,7 +17,9 @@ KEEP_LINES = 400
 WRAP_SHARE = 0.65
 MIN_WRAP_WIDTH = 120
 MIN_LOG_WIDTH = 360
-R_BUBBLE = 20
+R_BUBBLE = 18
+PAD_X = 12
+PAD_Y = 7
 R_TOUCH = 6
 R_TAIL = 4
 SIDE_MARGIN = SP_LG + SP_XS
@@ -329,7 +331,7 @@ class ConversationView(tk.Frame):
         mine = line.kind == "mine"
         is_first = not self._same_group(index - 1, index)
         is_last = not self._same_group(index, index + 1)
-        max_width = max(int(max(self.width - 2 * SP_LG, MIN_LOG_WIDTH) * WRAP_SHARE) - 2 * SP_MD, MIN_WRAP_WIDTH)
+        max_width = max(int(max(self.width - 2 * SP_LG, MIN_LOG_WIDTH) * WRAP_SHARE) - 2 * PAD_X, MIN_WRAP_WIDTH)
         tags = (tag, "content")
 
         text_id = canvas.create_text(
@@ -348,8 +350,8 @@ class ConversationView(tk.Frame):
             body_w, body_h = text_w + SP_SM + time_w, max(text_h, time_h)
         else:
             body_w, body_h = max(text_w, time_w), text_h + (time_h + 2 if is_last else 0)
-        width = max(name_w, body_w) + 2 * SP_MD
-        height = name_h + body_h + 2 * SP_SM
+        width = max(name_w, body_w) + 2 * PAD_X
+        height = name_h + body_h + 2 * PAD_Y
         left = self.width - SIDE_MARGIN - width if mine else SIDE_MARGIN
 
         shape = f"shape{index}"
@@ -361,15 +363,15 @@ class ConversationView(tk.Frame):
         else:
             draw_rounded(canvas, *box, radii, fill, tags=(*tags, shape))
         canvas.tag_lower(shape, text_id)
-        canvas.coords(text_id, left + SP_MD, top + SP_SM + name_h)
+        canvas.coords(text_id, left + PAD_X, top + PAD_Y + name_h)
         if show_name:
             canvas.create_text(
-                left + SP_MD, top + SP_SM, text=line.who, anchor="nw",
+                left + PAD_X, top + PAD_Y, text=line.who, anchor="nw",
                 fill=palette["accent"], font=fonts.btn_bold, tags=tags,
             )
         if is_last:
             canvas.create_text(
-                left + width - SP_MD, top + height - SP_SM, text=line.stamp, anchor="se",
+                left + width - PAD_X, top + height - PAD_Y, text=line.stamp, anchor="se",
                 fill=palette["mine_time" if mine else "other_time"], font=fonts.small, tags=tags,
             )
         return height
