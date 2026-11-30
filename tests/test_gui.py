@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 import tkinter as tk
 import unittest
 from unittest.mock import patch
@@ -603,15 +604,30 @@ class TestGuiTerminal(unittest.TestCase):
         window._submit()
         self.assertEqual(window._in.get_nowait(), "/list")
 
-    def test_empty_input_leaves_room_for_the_blinking_caret(self) -> None:
+    def test_empty_input_shows_a_blinking_caret_over_the_hint(self) -> None:
         window = self.open([])
         window._refresh()
         window.root.update()
-        self.assertGreater(int(window.input.placeholder.place_info()["x"]), window.input.padding)
-        self.assertFalse(window.input.dimmed)
-        self.assertEqual(str(window.entry.cget("cursor")), "xterm")
+        field = window.input
+        self.assertEqual(int(field.placeholder.place_info()["x"]), field.padding)
+        self.assertTrue(field.flat)
+        self.assertEqual(window.entry.bind("<KeyPress>"), "")
+        with patch("gui_widgets.CARET_BLINK_MS", 30):
+            field._set_focus(True)
+            seen = set()
+            for _ in range(40):
+                window.root.update()
+                seen.add(bool(field.caret.winfo_manager()))
+                time.sleep(0.02)
+        self.assertEqual(seen, {True, False})
+        field.variable.set("a")
+        window.root.update()
+        self.assertEqual(field.caret.winfo_manager(), "")
         self.assertGreater(int(window.entry.cget("insertwidth")), 0)
-        self.assertEqual(window.entry.cget("insertbackground"), window.palette["text"])
+        field.variable.set("")
+        field._set_focus(False)
+        window.root.update()
+        self.assertEqual(field.caret.winfo_manager(), "")
 
     def test_sidebar_can_be_dragged_and_reset(self) -> None:
         window = self.open([ALICE])

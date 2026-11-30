@@ -347,12 +347,11 @@ class GuiTerminal:
         self.file_button = IconButton(self.input_bar, ATTACH_SIZE, paint_plus, self._send_file, "surface", accent=False)
         self.file_button.pack(side="left", padx=(0, SP_SM))
         self.input = PillInput(
-            self.input_bar, INPUT_H, EMPTY_INPUT, self.fonts.body, SP_LG, False, self._on_input_change, "surface",
+            self.input_bar, INPUT_H, EMPTY_INPUT, self.fonts.body, SP_LG, False, self._on_input_change, "surface", True,
         )
         self.input.pack(side="left", fill="x", expand=True)
         self.entry = self.input.entry
         self.entry.bind("<Return>", self._submit)
-        self.entry.bind("<KeyPress>", self._block_typing)
         self.send_button = IconButton(self.input_bar, INPUT_H, paint_send, self._submit, "surface", accent=True)
         self.send_button.pack(side="left", padx=(SP_SM, 0))
         self.send_button.set_enabled(False)
@@ -530,9 +529,6 @@ class GuiTerminal:
         self._hover_index = index
         self.peers.configure(cursor="hand2" if index is not None else "")
         self._draw_peers()
-
-    def _block_typing(self, _event: tk.Event) -> str | None:
-        return "break" if self._empty_visible else None
 
     def _on_input_change(self) -> None:
         self._send_active = bool(self.entry.get().strip())
