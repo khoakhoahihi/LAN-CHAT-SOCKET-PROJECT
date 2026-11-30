@@ -58,8 +58,8 @@ CHIP_W = 150
 EMPTY_BLOCK_H = 300
 HOLLY_WIDTH = 56
 HOLLY_HEIGHT = 38
-INPUT_H = 52
-ATTACH_SIZE = 46
+INPUT_H = 36
+ATTACH_SIZE = 36
 CARD_H = 68
 CARD_RADIUS = 14
 BADGE_H = 24
@@ -345,7 +345,7 @@ class GuiTerminal:
         self.transfer_card.pack(fill="x")
         self.transfer_card.bind("<Configure>", lambda _event: self._draw_transfer_card())
 
-        self.input_bar = self._paint(tk.Frame(self.main, padx=SP_LG, pady=SP_MD), bg="surface")
+        self.input_bar = self._paint(tk.Frame(self.main, padx=SP_LG, pady=SP_SM), bg="surface")
         self.input_bar.pack(side="bottom", fill="x")
         self.input_line = self._hairline(self.main, side="bottom", fill="x")
         self.file_button = IconButton(self.input_bar, ATTACH_SIZE, paint_plus, self._send_file, "surface", accent=False)
