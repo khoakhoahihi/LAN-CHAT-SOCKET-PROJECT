@@ -55,6 +55,8 @@ Một datagram tối đa 512 byte.
 - Gửi thêm một `HELLO` ngay khi người dùng đổi `/status`, không đợi chu kỳ 3 giây.
 - Khi `/quit`, gửi `GOODBYE` 2 lần, cách nhau khoảng 100 ms. Mạng có thể làm mất gói, nên gửi 2 lần cho chắc. Nếu cả 2 gói đều mất, timeout sẽ xử lý.
 - Địa chỉ đích mặc định là `255.255.255.255`. Khi chạy nhiều instance trên một máy không có mạng, dùng `127.255.255.255` (tham số `--broadcast`).
+- Với địa chỉ mặc định, `HELLO` và `GOODBYE` còn được gửi tới địa chỉ broadcast của từng card mạng IPv4 (ví dụ `192.168.1.255`), vì Windows có thể đưa `255.255.255.255` ra nhầm card (WSL, VirtualBox, VPN). Danh sách này làm mới mỗi 30 giây. Chỉ định `--broadcast` thì chỉ gửi tới đúng địa chỉ đó.
+- Khi nhận `HELLO` của một máy (không tính `127.x`), gửi thẳng (unicast) một `HELLO` về máy đó, tối đa một lần mỗi 3 giây cho mỗi máy. Nhờ vậy nếu broadcast của họ không tới được mình nhưng broadcast của mình tới được họ, hai bên vẫn thấy nhau. Mọi gói UDP vẫn do một luồng broadcaster gửi nên không có `HELLO` nào sau `GOODBYE`.
 
 ### 1.3 Nhận và kiểm tra
 

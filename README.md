@@ -38,7 +38,7 @@ python main.py --name Quan
 | `--name` | *(bắt buộc)* | Tên hiển thị: 1–20 ký tự, không có dấu cách hay `\|`, không chỉ gồm toàn chữ số |
 | `--port` | `5000` | Cổng TCP để nhận chat và file |
 | `--udp-port` | `9999` | Cổng UDP cho discovery. Mọi peer phải dùng chung cổng này |
-| `--broadcast` | `255.255.255.255` | Địa chỉ broadcast. Dùng `127.255.255.255` khi chạy trên một máy không có mạng |
+| `--broadcast` | `255.255.255.255` | Địa chỉ broadcast. Với giá trị mặc định, chương trình còn gửi tới địa chỉ broadcast của từng card mạng. Dùng `127.255.255.255` khi chạy trên một máy không có mạng |
 | `--downloads` | `downloads` | Thư mục lưu file nhận được |
 | `--gui` | tắt | Mở cửa sổ đồ hoạ (tkinter) thay cho giao diện console |
 | `--theme` | `christmas` | Giao diện khi mở cửa sổ: `light`, `dark` hoặc `christmas` (chỉ dùng với `--gui`) |
@@ -194,6 +194,7 @@ printf 'INTRO|18|CHAT|a1b2c3d4|Quan' | nc 127.0.0.1 5001
 | Cùng Wi-Fi mà vẫn không thấy nhau | Mạng trường hoặc quán cà phê bật *client isolation* | Dùng hotspot điện thoại hoặc router riêng |
 | `Address already in use` | Cổng TCP đang bị instance khác dùng | Đổi `--port` |
 | Chạy một máy không thấy nhau | Broadcast không đi qua loopback | Thêm `--broadcast 127.255.255.255` |
+| Một bên thấy bên kia nhưng bên kia không thấy lại | Broadcast của một máy bị mất hoặc đi nhầm card mạng | Chương trình tự gửi HELLO riêng cho máy đã nghe thấy. Nếu vẫn lỗi, thêm `--broadcast <địa chỉ mạng>` ở cả hai máy |
 | Ký tự tiếng Việt bị lỗi trên Windows | Terminal không dùng UTF-8 | Dùng Windows Terminal, hoặc chạy `chcp 65001` |
 
 ## Nhóm

@@ -25,6 +25,7 @@ from events import (
     SOURCE_UDP,
     Event,
 )
+from netaddr import LIMITED_BROADCAST, directed_broadcasts
 from peer_store import Peer, PeerStore
 from protocol import (
     CLEANUP_INTERVAL,
@@ -42,6 +43,8 @@ from protocol import (
 )
 
 log = logging.getLogger("discovery")
+
+EXTRA_TARGETS_REFRESH = 30.0
 
 
 def parse_datagram(data: bytes) -> dict[str, Any] | None:
@@ -122,7 +125,8 @@ class Discovery:
         self._state_lock = threading.Lock()
         self._peer_event_lock = threading.Lock()
         self._stop_event = threading.Event()
-        self._outbox: queue.Queue[bytes | None] = queue.Queue()
+        self._outbox: queue.Queue[bytes | tuple[bytes, str] | None] = queue.Queue()
+        self._last_reply: dict[str, float] = {}
         self._socket: socket.socket | None = None
         self._threads: list[threading.Thread] = []
         self._sender: threading.Thread | None = None
@@ -130,6 +134,8 @@ class Discovery:
         self._closing = False
         self._send_failing = False
         self._recv_failing = False
+        self._extra_targets: list[str] = []
+        self._extra_checked = float("-inf")
 
     def _create_socket(self) -> socket.socket:
         """Tạo UDP socket hỗ trợ broadcast và nhận trên các giao diện IPv4."""
@@ -168,6 +174,43 @@ class Discovery:
                 self._report_error(f"Không gửi được UDP: {error}")
         else:
             self._send_failing = False
+        for address in self._targets():
+            try:
+                sock.sendto(data, (address, self.udp_port))
+            except OSError:
+                log.debug("Không gửi được UDP tới %s", address)
+
+    def _send_unicast(self, data: bytes, ip: str) -> None:
+        """Gửi HELLO riêng tới một máy đã nghe thấy, không báo lỗi nếu thất bại."""
+        sock = self._socket
+        if sock is None:
+            return
+        try:
+            sock.sendto(data, (ip, self.udp_port))
+        except OSError:
+            log.debug("Không gửi được UDP tới %s", ip)
+
+    def _queue_reply(self, ip: str) -> None:
+        """Xếp một HELLO gửi thẳng cho máy vừa gửi HELLO, tối đa một lần mỗi chu kỳ."""
+        if ip.startswith("127."):
+            return
+        now = time.monotonic()
+        if now - self._last_reply.get(ip, float("-inf")) < HELLO_INTERVAL:
+            return
+        self._last_reply[ip] = now
+        with self._state_lock:
+            status = self._status
+        self._outbox.put((build_hello(self.my_id, self.name, self.tcp_port, status), ip))
+
+    def _targets(self) -> list[str]:
+        """Địa chỉ broadcast từng card mạng, chỉ dùng khi chạy với broadcast mặc định."""
+        if self.broadcast_addr != LIMITED_BROADCAST:
+            return []
+        now = time.monotonic()
+        if now - self._extra_checked >= EXTRA_TARGETS_REFRESH:
+            self._extra_checked = now
+            self._extra_targets = directed_broadcasts()
+        return self._extra_targets
 
     def _broadcast_loop(self) -> None:
         """Gửi HELLO định kỳ, HELLO đổi trạng thái và GOODBYE khi dừng."""
@@ -186,6 +229,9 @@ class Discovery:
                 next_hello = time.monotonic() + HELLO_INTERVAL
             if data is None or self._stop_event.is_set():
                 break
+            if isinstance(data, tuple):
+                self._send_unicast(*data)
+                continue
             self._send_datagram(data)
         data = build_goodbye(self.my_id)
         for index in range(GOODBYE_REPEAT):
@@ -228,6 +274,7 @@ class Discovery:
             return
         if message["type"] == "HELLO":
             self._upsert_peer(message, ip)
+            self._queue_reply(ip)
         else:
             self._remove_peer(message["peer_id"])
 
