@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from gui_festive import TILE, draw_wallpaper
+from gui_motion import SmoothScroller
 from gui_shapes import draw_rounded, draw_rounded_outlined
 from gui_style import LIGHT, SP_LG, SP_MD, SP_SM, SP_XL, SP_XS, Fonts
 from gui_widgets import SlimScrollbar
@@ -15,8 +16,8 @@ MAX_LINES = 500
 KEEP_LINES = 400
 WRAP_SHARE = 0.65
 MIN_WRAP_WIDTH = 120
-MIN_LOG_WIDTH = 300
-R_BUBBLE = 18
+MIN_LOG_WIDTH = 360
+R_BUBBLE = 20
 R_TOUCH = 6
 R_TAIL = 4
 SIDE_MARGIN = SP_LG + SP_XS
@@ -28,7 +29,7 @@ CHIP_GAP = SP_MD
 CHIP_PAD_X = SP_MD
 CHIP_PAD_Y = SP_XS
 BOTTOM_PAD = SP_MD
-SCROLL_STEP = 20
+SCROLL_STEP = 1
 RESIZE_DELAY_MS = 40
 MESSAGE_KINDS = ("mine", "other")
 NOTICE_KINDS = ("info", "error", "plain")
@@ -70,6 +71,7 @@ class ConversationView(tk.Frame):
         self._resize_job: str | None = None
         self._view_end = 1.0
         self.canvas = tk.Canvas(self, highlightthickness=0, bd=0, yscrollincrement=SCROLL_STEP)
+        self.smooth = SmoothScroller(self.canvas)
         self.scrollbar = SlimScrollbar(self, self.canvas, "bg")
         self.scrollbar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -92,9 +94,10 @@ class ConversationView(tk.Frame):
         if len(self.lines) > MAX_LINES:
             self._trim()
             return
+        stuck = self._view_end >= 0.995 or self.smooth.heading_to_end()
         start = index - 1 if self._same_group(index - 1, index) else index
         self._layout_from(start)
-        self.scroll_to_end()
+        self.scroll_to_end(animated=stuck and self.canvas.winfo_ismapped())
 
     def total_lines(self) -> int:
         return self.dropped + len(self.lines)
@@ -148,9 +151,13 @@ class ConversationView(tk.Frame):
     def anchor_offset(self) -> int:
         return self._offset
 
-    def scroll_to_end(self) -> None:
+    def scroll_to_end(self, animated: bool = False) -> None:
         self.cancel_scroll()
         self.canvas.update_idletasks()
+        if animated:
+            self.smooth.scroll_to_end()
+            return
+        self.smooth.stop()
         self.canvas.yview_moveto(1.0)
         self._scroll_job = self.after_idle(self._finish_scroll)
 
@@ -165,6 +172,7 @@ class ConversationView(tk.Frame):
 
     def cancel_pending(self) -> None:
         self.cancel_scroll()
+        self.smooth.stop()
         if self._resize_job is not None:
             try:
                 self.after_cancel(self._resize_job)

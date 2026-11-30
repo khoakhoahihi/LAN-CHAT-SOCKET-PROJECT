@@ -6,22 +6,25 @@ from collections.abc import Callable
 from tkinter import font as tkfont
 
 from gui_shapes import draw_avatar, draw_circle, draw_presence_dot, draw_rounded, draw_rounded_border
+from gui_motion import slide_in
 from gui_style import LIGHT, SP_LG, SP_MD, SP_SM, STATUS_COLORS, Fonts, truncate_text
 
-SCROLL_W = 8
+SCROLL_W = 10
 MIN_THUMB = 24
 THUMB_INSET = 2
 FIELD_INSET = 2
 MIN_ENTRY_WIDTH = 40
 MIN_BUTTON_WIDTH = 60
-SEGMENT_WIDTH = 34
-PICKER_HEIGHT = 36
-PICKER_PADDING = 4
-TOAST_WIDTH = 300
-TOAST_HEIGHT = 62
-TOAST_AVATAR = 36
+SEGMENT_WIDTH = 42
+PICKER_HEIGHT = 44
+PICKER_PADDING = 5
+TOAST_WIDTH = 370
+TOAST_HEIGHT = 78
+TOAST_AVATAR = 46
 TOAST_MS = 5000
-TOAST_RADIUS = 14
+TOAST_SLIDE_MS = 220
+SPLIT_W = 5
+TOAST_RADIUS = 18
 
 IconPainter = Callable[[tk.Canvas, int, int, str, str], None]
 
@@ -356,19 +359,19 @@ class ProfileCard(_PressableCanvas):
             draw_rounded(self, 0, 0, width, self.height, 12, palette["line"])
         elif self.hovered:
             draw_rounded(self, 0, 0, width, self.height, 12, palette["hover"])
-        size = 34
+        size = 44
         x, y = SP_SM, (self.height - size) // 2
         draw_avatar(self, x, y, size, self.name, fonts.bold)
-        draw_presence_dot(self, x + size - 9, y + size - 9, 9, STATUS_COLORS[self.status], palette[self.surface])
+        draw_presence_dot(self, x + size - 12, y + size - 12, 12, STATUS_COLORS[self.status], palette[self.surface])
         text_x = x + size + SP_SM
         room = width - text_x - SP_SM
         self.create_text(
-            text_x, self.height // 2 - 8, text=truncate_text(self.name, fonts.bold, room),
+            text_x, self.height // 2 - 11, text=truncate_text(self.name, fonts.bold, room),
             anchor="w", fill=palette["text"], font=fonts.bold,
         )
         status = self.status.capitalize()
         self.create_text(
-            text_x, self.height // 2 + 9, text=status, anchor="w", fill=palette["muted"], font=fonts.sub,
+            text_x, self.height // 2 + 12, text=status, anchor="w", fill=palette["muted"], font=fonts.sub,
         )
 
 
@@ -381,7 +384,9 @@ class Toast(tk.Canvas):
         self.name = ""
         self.text = ""
         self._job: str | None = None
+        self._stop_slide: Callable[[], None] | None = None
         self.bind("<Button-1>", self._clicked)
+        self.bind("<Destroy>", lambda _event: self._cancel())
 
     def apply_palette(self, palette: dict[str, str]) -> None:
         self.palette = palette
@@ -392,9 +397,14 @@ class Toast(tk.Canvas):
         self.name = name
         self.text = text
         self.draw()
-        self.place(relx=1.0, x=-SP_LG, y=SP_MD, anchor="ne")
-        self.tk.call("raise", str(self))
         self._cancel()
+        distance = TOAST_WIDTH + SP_LG
+        self.place(relx=1.0, x=-SP_LG + distance, y=SP_MD, anchor="ne")
+        self.tk.call("raise", str(self))
+        self._stop_slide = slide_in(
+            self, TOAST_SLIDE_MS,
+            lambda eased: self.place_configure(x=-SP_LG + int(round((1.0 - eased) * distance))),
+        )
         self._job = self.after(TOAST_MS, self.hide)
 
     def hide(self) -> None:
@@ -410,10 +420,13 @@ class Toast(tk.Canvas):
         room = TOAST_WIDTH - text_x - SP_MD
         name = truncate_text(self.name, fonts.bold, room)
         body = truncate_text(self.text, fonts.sub, room)
-        self.create_text(text_x, 22, text=name, anchor="w", fill=palette["text"], font=fonts.bold)
-        self.create_text(text_x, 42, text=body, anchor="w", fill=palette["muted"], font=fonts.sub)
+        self.create_text(text_x, 28, text=name, anchor="w", fill=palette["text"], font=fonts.bold)
+        self.create_text(text_x, 52, text=body, anchor="w", fill=palette["muted"], font=fonts.sub)
 
     def _cancel(self) -> None:
+        if self._stop_slide is not None:
+            self._stop_slide()
+            self._stop_slide = None
         if self._job is not None:
             try:
                 self.after_cancel(self._job)
@@ -491,3 +504,59 @@ class ThemePicker(tk.Canvas):
         name = self.theme_at(event.x)
         if name is not None:
             self.on_select(name)
+
+
+class Splitter(tk.Canvas):
+    def __init__(
+        self, parent: tk.Misc, on_drag: Callable[[int], None], on_reset: Callable[[], None],
+        left: str, right: str,
+    ) -> None:
+        super().__init__(parent, width=SPLIT_W, highlightthickness=0, bd=0, cursor="sb_h_double_arrow")
+        self.on_drag = on_drag
+        self.on_reset = on_reset
+        self.left = left
+        self.right = right
+        self.palette = LIGHT
+        self.hot = False
+        self.dragging = False
+        self.bind("<Configure>", lambda _event: self.draw())
+        self.bind("<Enter>", lambda _event: self._set_hot(True))
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<ButtonPress-1>", self._on_press)
+        self.bind("<B1-Motion>", lambda event: self.on_drag(event.x_root))
+        self.bind("<ButtonRelease-1>", self._on_release)
+        self.bind("<Double-Button-1>", lambda _event: self.on_reset())
+
+    def apply_palette(self, palette: dict[str, str]) -> None:
+        self.palette = palette
+        self.configure(bg=palette[self.right])
+        self.draw()
+
+    def draw(self) -> None:
+        palette = self.palette
+        height = max(self.winfo_height(), 1)
+        self.delete("all")
+        self.create_rectangle(0, 0, 2, height, fill=palette[self.left], outline="")
+        self.create_rectangle(3, 0, SPLIT_W, height, fill=palette[self.right], outline="")
+        if self.hot:
+            self.create_rectangle(1, 0, 4, height, fill=palette["accent"], outline="")
+        else:
+            self.create_rectangle(2, 0, 3, height, fill=palette["line"], outline="")
+
+    def _set_hot(self, value: bool) -> None:
+        if self.hot != value:
+            self.hot = value
+            self.draw()
+
+    def _on_leave(self, _event: tk.Event) -> None:
+        if not self.dragging:
+            self._set_hot(False)
+
+    def _on_press(self, _event: tk.Event) -> None:
+        self.dragging = True
+        self._set_hot(True)
+
+    def _on_release(self, event: tk.Event) -> None:
+        self.dragging = False
+        inside = 0 <= event.x < SPLIT_W and 0 <= event.y < self.winfo_height()
+        self._set_hot(inside)

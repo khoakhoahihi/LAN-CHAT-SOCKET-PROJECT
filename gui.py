@@ -13,49 +13,56 @@ from tkinter import filedialog
 from typing import NamedTuple
 
 from gui_chat import ConversationView, LogLine
-from gui_info import INFO_WIDTH, InfoPanel, SharedFile
+from gui_info import INFO_MAX_WIDTH, INFO_MIN_WIDTH, INFO_WIDTH, InfoPanel, SharedFile
 from gui_festive import GARLAND_HEIGHT, TILE, draw_garland, draw_holly, draw_tree, draw_wallpaper
 from gui_shapes import draw_avatar, draw_circle, draw_presence_dot, draw_rounded, draw_rounded_border
+from gui_motion import SmoothScroller
 from gui_style import (
-    LIGHT, SP_LG, SP_MD, SP_SM, SP_XL, SP_XS, STATUS_COLORS, THEME_ORDER, THEMES,
+    F_BODY, LIGHT, mix, SP_LG, SP_MD, SP_SM, SP_XL, SP_XS, STATUS_COLORS, THEME_ORDER, THEMES,
     Fonts, classify, truncate_text,
 )
 from gui_widgets import (
-    SCROLL_W, IconButton, PillButton, PillInput, ProfileCard, SlimScrollbar, ThemePicker, Toast,
+    SCROLL_W, SPLIT_W, IconButton, PillButton, PillInput, ProfileCard, SlimScrollbar, Splitter, ThemePicker, Toast,
     paint_close, paint_file, paint_info, paint_moon, paint_plus, paint_send, paint_snowflake, paint_sun,
 )
 
 POLL_MS = 100
+WHEEL_PIXELS = 72
+ZOOM_MIN = 10
+ZOOM_MAX = 22
 CLOSE_DELAY_MS = 400
-WINDOW_WIDTH = 960
-WINDOW_HEIGHT = 640
-WINDOW_MIN_WIDTH = 640
-WINDOW_MIN_HEIGHT = 440
-SIDE_WIDE = 300
-SIDE_MID = 250
-SIDE_NARROW = 220
-MID_BELOW = 900
-NARROW_BELOW = 800
-HEADER_H = 64
-ROW_HEIGHT = 60
-ROW_INSET = 8
-ROW_RADIUS = 10
-AVATAR_SIZE = 40
-DOT_SIZE = 10
-SEARCH_H = 36
-PROFILE_H = 52
-ACTION_SIZE = 34
-CHIP_H = 32
-CHIP_W = 124
-EMPTY_BLOCK_H = 250
-HOLLY_WIDTH = 46
-HOLLY_HEIGHT = 30
-INPUT_H = 40
-ATTACH_SIZE = 36
-CARD_H = 54
-CARD_RADIUS = 12
-BADGE_H = 20
-EMPTY_ART_H = 150
+WINDOW_WIDTH = 1200
+WINDOW_HEIGHT = 780
+WINDOW_MIN_WIDTH = 800
+WINDOW_MIN_HEIGHT = 560
+SIDE_WIDE = 400
+SIDE_MID = 340
+SIDE_NARROW = 290
+SIDE_MIN = 290
+SIDE_MAX = 560
+MAIN_MIN = 360
+MID_BELOW = 1100
+NARROW_BELOW = 940
+HEADER_H = 76
+ROW_HEIGHT = 78
+ROW_INSET = 10
+ROW_RADIUS = 12
+AVATAR_SIZE = 54
+DOT_SIZE = 13
+SEARCH_H = 44
+PROFILE_H = 66
+ACTION_SIZE = 42
+CHIP_H = 40
+CHIP_W = 150
+EMPTY_BLOCK_H = 300
+HOLLY_WIDTH = 56
+HOLLY_HEIGHT = 38
+INPUT_H = 52
+ATTACH_SIZE = 46
+CARD_H = 68
+CARD_RADIUS = 14
+BADGE_H = 24
+EMPTY_ART_H = 180
 
 EMPTY_TITLE = "No chat selected"
 EMPTY_PROMPT = "Select someone on the left to start chatting"
@@ -112,11 +119,15 @@ class GuiTerminal:
         self._empty_since = 0
         self._send_active = False
         self._side_width = SIDE_WIDE
+        self._side_user: int | None = None
+        self._info_width = INFO_WIDTH
         self.palette = LIGHT
         self._enable_sharp_text()
         self.root = tk.Tk()
         self.root.title(f"LAN Chat - {name}")
-        self.root.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}")
+        width = min(WINDOW_WIDTH, max(self.root.winfo_screenwidth() - 80, WINDOW_MIN_WIDTH))
+        height = min(WINDOW_HEIGHT, max(self.root.winfo_screenheight() - 120, WINDOW_MIN_HEIGHT))
+        self.root.geometry(f"{width}x{height}")
         self.root.minsize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
         self.fonts = Fonts()
         self._build_side()
@@ -128,6 +139,11 @@ class GuiTerminal:
             self.root.bind_all(sequence, self._wheel)
         self.root.bind_all("<Escape>", self._on_escape)
         self.root.bind_all("<Control-k>", self._on_search_shortcut)
+        for sequence in ("<Control-plus>", "<Control-equal>", "<Control-KP_Add>"):
+            self.root.bind_all(sequence, self._on_zoom_in)
+        for sequence in ("<Control-minus>", "<Control-KP_Subtract>"):
+            self.root.bind_all(sequence, self._on_zoom_out)
+        self.root.bind_all("<Control-0>", self._on_zoom_reset)
         self.root.bind_all("<Control-i>", self._on_info_shortcut)
         self._apply_theme()
 
@@ -230,6 +246,7 @@ class GuiTerminal:
         self.peers = self._paint(
             tk.Canvas(body, width=SIDE_WIDE - SCROLL_W, highlightthickness=0, bd=0), bg="panel",
         )
+        self._peers_smooth = SmoothScroller(self.peers)
         self.peers_scroll = SlimScrollbar(body, self.peers, "panel")
         self.peers_scroll.pack(side="right", fill="y")
         self.peers.pack(side="left", fill="both", expand=True)
@@ -247,7 +264,9 @@ class GuiTerminal:
         self.profile.pack(side="left", fill="x", expand=True)
         self.status_button = self.profile
         self._themed.extend((self.profile, self.theme_picker))
-        self._hairline(self.root, vertical=True, side="left", fill="y")
+        self.side_splitter = Splitter(self.root, self._drag_side, self._reset_side, "panel", "bg")
+        self.side_splitter.pack(side="left", fill="y")
+        self._themed.append(self.side_splitter)
 
     def _build_chat(self) -> None:
         self.main = self._paint(tk.Frame(self.root), bg="surface")
@@ -339,16 +358,18 @@ class GuiTerminal:
         self._themed.extend((self.file_button, self.input, self.send_button))
 
     def _build_info(self) -> None:
-        self.info_frame = self._paint(tk.Frame(self.root, width=INFO_WIDTH + 1), bg="panel")
+        self.info_frame = self._paint(tk.Frame(self.root, width=self._info_width + SPLIT_W), bg="panel")
         self.info_frame.pack_propagate(False)
-        self._hairline(self.info_frame, vertical=True, side="left", fill="y")
+        self.info_splitter = Splitter(self.info_frame, self._drag_info, self._reset_info, "bg", "panel")
+        self.info_splitter.pack(side="left", fill="y")
+        self._themed.append(self.info_splitter)
         self.info = InfoPanel(self.info_frame, self.fonts, self.downloads)
         self.info.pack(side="left", fill="both", expand=True)
         self._themed.append(self.info)
 
     def _toggle_info(self) -> None:
         width, height = self.root.winfo_width(), self.root.winfo_height()
-        extra = INFO_WIDTH + 1
+        extra = self._info_width + SPLIT_W
         if self._info_open:
             self.info_frame.pack_forget()
             width -= extra
@@ -411,31 +432,85 @@ class GuiTerminal:
     def _on_root_resize(self, event: tk.Event) -> None:
         if event.widget is not self.root or event.width < 100:
             return
-        usable = event.width - (INFO_WIDTH + 1 if self._info_open else 0)
-        if usable < NARROW_BELOW:
+        self._fit_side(event.width)
+
+    def _fit_side(self, window_width: int) -> None:
+        usable = window_width - (self._info_width + SPLIT_W if self._info_open else 0)
+        if self._side_user is not None:
+            side_width = min(self._side_user, max(SIDE_MIN, usable - MAIN_MIN))
+        elif usable < NARROW_BELOW:
             side_width = SIDE_NARROW
         elif usable < MID_BELOW:
             side_width = SIDE_MID
         else:
             side_width = SIDE_WIDE
-        if side_width == self._side_width:
+        self._apply_side(side_width)
+
+    def _apply_side(self, width: int) -> None:
+        if width == self._side_width:
             return
-        self._side_width = side_width
-        self.side.configure(width=side_width)
-        self.peers.configure(width=side_width - SCROLL_W)
+        self._side_width = width
+        self.side.configure(width=width)
+        self.peers.configure(width=width - SCROLL_W)
         self._draw_peers()
+
+    def _drag_side(self, x_root: int) -> None:
+        taken = self._info_width + SPLIT_W if self._info_open else 0
+        limit = min(SIDE_MAX, max(SIDE_MIN, self.root.winfo_width() - taken - MAIN_MIN))
+        width = min(max(x_root - self.root.winfo_rootx(), SIDE_MIN), limit)
+        self._side_user = width
+        self._apply_side(width)
+
+    def _reset_side(self) -> None:
+        self._side_user = None
+        self._fit_side(self.root.winfo_width())
+
+    def _set_info_width(self, width: int) -> None:
+        self._info_width = width
+        self.info_frame.configure(width=width + SPLIT_W)
+
+    def _drag_info(self, x_root: int) -> None:
+        right = self.root.winfo_rootx() + self.root.winfo_width()
+        limit = min(INFO_MAX_WIDTH, max(INFO_MIN_WIDTH, self.root.winfo_width() - self._side_width - SPLIT_W - MAIN_MIN))
+        self._set_info_width(min(max(right - x_root - SPLIT_W // 2, INFO_MIN_WIDTH), limit))
+
+    def _reset_info(self) -> None:
+        self._set_info_width(INFO_WIDTH)
 
     def _on_view_resize(self) -> None:
         self._update_header(self._partner)
 
     def _wheel(self, event: tk.Event) -> None:
         step = -1 if event.num == 4 or getattr(event, "delta", 0) > 0 else 1
+        if getattr(event, "state", 0) & 0x4:
+            self._zoom(-step)
+            return
         if event.widget in (self.peers, self.peers_scroll):
-            target, scrollable = self.peers, self.peers.yview() != (0.0, 1.0)
+            scroller, scrollable = self._peers_smooth, self.peers.yview() != (0.0, 1.0)
         else:
-            target, scrollable = self.view.canvas, self.empty_state.winfo_manager() != "place"
+            scroller, scrollable = self.view.smooth, self.empty_state.winfo_manager() != "place"
         if scrollable:
-            target.yview_scroll(step * 2, "units")
+            scroller.scroll_by(step * WHEEL_PIXELS)
+
+    def _zoom(self, direction: int) -> None:
+        size = F_BODY if direction == 0 else self.fonts.body.cget("size") + direction
+        size = min(max(size, ZOOM_MIN), ZOOM_MAX)
+        if size == self.fonts.body.cget("size"):
+            return
+        self.fonts.body.configure(size=size)
+        self.view.render_all()
+
+    def _on_zoom_in(self, _event: object = None) -> str:
+        self._zoom(1)
+        return "break"
+
+    def _on_zoom_out(self, _event: object = None) -> str:
+        self._zoom(-1)
+        return "break"
+
+    def _on_zoom_reset(self, _event: object = None) -> str:
+        self._zoom(0)
+        return "break"
 
     def _on_peer_click(self, event: tk.Event) -> None:
         self._open_chat(int(self.peers.canvasy(event.y) // ROW_HEIGHT))
@@ -618,14 +693,13 @@ class GuiTerminal:
         for index, row in enumerate(self._rows):
             top = index * ROW_HEIGHT
             if row.active:
-                background = palette["selected"]
+                background = palette["accent"]
             elif index == self._hover_index:
                 background = palette["hover"]
             else:
                 background = palette["panel"]
             if background != palette["panel"] or flake:
-                row_box = (ROW_INSET, top + 2, width - ROW_INSET, top + ROW_HEIGHT - 2)
-                draw_rounded(canvas, *row_box, ROW_RADIUS, background)
+                canvas.create_rectangle(0, top, width, top + ROW_HEIGHT, fill=background, outline="")
             self._draw_peer_row(canvas, row, top, width, background)
         canvas.configure(scrollregion=(0, 0, width, max(len(self._rows) * ROW_HEIGHT, 1)))
 
@@ -641,25 +715,28 @@ class GuiTerminal:
         preview = row.preview
         subtitle = preview[0] if preview else row.status
         name_right = right
+        name_ink = palette["on_accent"] if row.active else palette["text"]
+        soft_ink = mix(palette["on_accent"], palette["accent"], 0.22) if row.active else palette["muted"]
+        stamp_ink = mix(palette["on_accent"], palette["accent"], 0.22) if row.active else palette["subtle"]
         if preview and preview[1]:
-            canvas.create_text(right, top + 22, text=preview[1], anchor="e", fill=palette["subtle"], font=fonts.small)
+            canvas.create_text(right, top + 27, text=preview[1], anchor="e", fill=stamp_ink, font=fonts.small)
             name_right = right - fonts.small.measure(preview[1]) - SP_SM
         name = truncate_text(row.name, fonts.bold, name_right - text_x)
-        canvas.create_text(text_x, top + 22, text=name, anchor="w", fill=palette["text"], font=fonts.bold)
+        canvas.create_text(text_x, top + 27, text=name, anchor="w", fill=name_ink, font=fonts.bold)
         subtitle_right = right
         if row.unread:
-            subtitle_right = self._draw_unread_badge(canvas, row.unread, right, top + 42) - SP_SM
+            subtitle_right = self._draw_unread_badge(canvas, row.unread, right, top + 53, row.active) - SP_SM
         shown = truncate_text(subtitle, fonts.sub, subtitle_right - text_x)
-        canvas.create_text(text_x, top + 42, text=shown, anchor="w", fill=palette["muted"], font=fonts.sub)
+        canvas.create_text(text_x, top + 53, text=shown, anchor="w", fill=soft_ink, font=fonts.sub)
 
-    def _draw_unread_badge(self, canvas: tk.Canvas, unread: int, right: int, centre_y: int) -> int:
+    def _draw_unread_badge(self, canvas: tk.Canvas, unread: int, right: int, centre_y: int, active: bool = False) -> int:
         label = "99+" if unread > 99 else str(unread)
         left = right - max(BADGE_H, self.fonts.btn_bold.measure(label) + SP_MD)
         badge_top = centre_y - BADGE_H // 2
-        draw_rounded(canvas, left, badge_top, right, badge_top + BADGE_H, BADGE_H // 2, self.palette["badge"])
-        canvas.create_text(
-            (left + right) // 2, centre_y, text=label, fill=self.palette["on_badge"], font=self.fonts.btn_bold,
-        )
+        fill = self.palette["on_accent"] if active else self.palette["badge"]
+        ink = self.palette["accent"] if active else self.palette["on_badge"]
+        draw_rounded(canvas, left, badge_top, right, badge_top + BADGE_H, BADGE_H // 2, fill)
+        canvas.create_text((left + right) // 2, centre_y, text=label, fill=ink, font=self.fonts.btn_bold)
         return left
 
     def _update_header(self, partner: object | None) -> None:
@@ -714,9 +791,9 @@ class GuiTerminal:
         top = max(height // 2 - EMPTY_BLOCK_H // 2, SP_LG)
         self._draw_illustration(canvas, centre, top)
         prompt = truncate_text(EMPTY_PROMPT, fonts.btn, max(width - 2 * SP_XL, 200))
-        canvas.create_text(centre, top + 134, text=EMPTY_TITLE, fill=palette["text"], font=fonts.empty_title)
-        canvas.create_text(centre, top + 158, text=prompt, fill=palette["muted"], font=fonts.btn)
-        canvas.create_window(centre, top + 182, window=self.empty_actions, anchor="n")
+        canvas.create_text(centre, top + 150, text=EMPTY_TITLE, fill=palette["text"], font=fonts.empty_title)
+        canvas.create_text(centre, top + 184, text=prompt, fill=palette["muted"], font=fonts.btn)
+        canvas.create_window(centre, top + 216, window=self.empty_actions, anchor="n")
 
     def _draw_illustration(self, canvas: tk.Canvas, centre: int, top: int) -> None:
         palette = self.palette

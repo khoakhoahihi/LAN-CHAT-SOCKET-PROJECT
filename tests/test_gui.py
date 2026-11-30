@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from chat_state import ChatState
+import gui
 from gui_style import THEMES
 from peer_store import Peer
 
@@ -196,8 +197,13 @@ class TestGuiTerminal(unittest.TestCase):
             self.assertIn(expected, shown)
         fills = [window.peers.itemcget(i, "fill") for i in window.peers.find_all()
                  if window.peers.type(i) == "rectangle"]
-        self.assertIn(window.palette["selected"], fills)
+        self.assertIn(window.palette["accent"], fills)
         self.assertNotIn(window.palette["hover"], fills)
+        active = next(i for i in window.peers.find_all()
+                      if window.peers.type(i) == "rectangle" and window.peers.itemcget(i, "fill") == window.palette["accent"])
+        x0, _, x1, _ = window.peers.coords(active)
+        self.assertEqual(x0, 0)
+        self.assertEqual(x1, window._side_width - 10)
 
     def test_unread_peer_shows_its_latest_message_as_preview(self) -> None:
         window = self.open([ALICE, BOB])
@@ -578,12 +584,72 @@ class TestGuiTerminal(unittest.TestCase):
         window = self.open([ALICE, nhung])
         window.root.geometry("720x520")
         window.root.update()
-        self.assertEqual(window._side_width, 220)
+        self.assertEqual(window._side_width, gui.SIDE_NARROW)
         self.assertGreaterEqual(window.main.winfo_width(), 480)
         self.assertTrue(any(text.endswith("...") for text in window.sidebar_texts()))
-        window.root.geometry("960x640")
+        window.root.geometry("1280x720")
         window.root.update()
-        self.assertEqual(window._side_width, 300)
+        self.assertEqual(window._side_width, gui.SIDE_WIDE)
+
+    def test_sidebar_can_be_dragged_and_reset(self) -> None:
+        window = self.open([ALICE])
+        window.root.geometry("1400x800")
+        window.root.update()
+        left = window.root.winfo_rootx()
+        window._drag_side(left + 450)
+        window.root.update()
+        self.assertEqual(window._side_width, 450)
+        self.assertEqual(window.side.winfo_width(), 450)
+        window._drag_side(left + 5000)
+        self.assertEqual(window._side_width, gui.SIDE_MAX)
+        window._drag_side(left + 10)
+        self.assertEqual(window._side_width, gui.SIDE_MIN)
+        window._reset_side()
+        self.assertEqual(window._side_width, gui.SIDE_WIDE)
+
+    def test_dragged_sidebar_width_survives_window_resize(self) -> None:
+        window = self.open([ALICE])
+        window.root.geometry("1400x800")
+        window.root.update()
+        window._drag_side(window.root.winfo_rootx() + 450)
+        window.root.geometry("1250x800")
+        window.root.update()
+        self.assertEqual(window._side_width, 450)
+        window.root.geometry("820x600")
+        window.root.update()
+        self.assertGreaterEqual(window.main.winfo_width(), gui.MAIN_MIN - 40)
+
+    def test_info_panel_can_be_dragged_and_reset(self) -> None:
+        window = self.open([ALICE])
+        window.root.geometry("1500x800")
+        window.root.update()
+        window._toggle_info()
+        window.root.update()
+        right = window.root.winfo_rootx() + window.root.winfo_width()
+        window._drag_info(right - 420)
+        window.root.update()
+        self.assertGreater(window._info_width, 400)
+        self.assertEqual(window.info_frame.winfo_width(), window._info_width + gui.SPLIT_W)
+        window._drag_info(right - 5000)
+        self.assertLessEqual(window._info_width, gui.INFO_MAX_WIDTH)
+        window._drag_info(right - 10)
+        self.assertEqual(window._info_width, gui.INFO_MIN_WIDTH)
+        window._reset_info()
+        self.assertEqual(window._info_width, gui.INFO_WIDTH)
+
+    def test_zoom_changes_message_font_within_limits_and_resets(self) -> None:
+        window = self.open([ALICE])
+        base = window.fonts.body.cget("size")
+        window._zoom(1)
+        self.assertEqual(window.fonts.body.cget("size"), base + 1)
+        for _ in range(40):
+            window._zoom(1)
+        self.assertEqual(window.fonts.body.cget("size"), gui.ZOOM_MAX)
+        for _ in range(40):
+            window._zoom(-1)
+        self.assertEqual(window.fonts.body.cget("size"), gui.ZOOM_MIN)
+        window._zoom(0)
+        self.assertEqual(window.fonts.body.cget("size"), base)
 
     def test_long_peer_name_is_truncated_with_ellipsis(self) -> None:
         long_name = "NguyenThiHongNhungWithAVeryLongDisplayName"

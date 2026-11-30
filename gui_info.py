@@ -10,13 +10,15 @@ from dataclasses import dataclass
 from gui_shapes import draw_avatar, draw_presence_dot, draw_rounded
 from gui_style import LIGHT, SP_LG, SP_MD, SP_SM, SP_XL, SP_XS, STATUS_COLORS, Fonts, truncate_text
 
-INFO_WIDTH = 260
-AVATAR_SIZE = 72
-DOT_SIZE = 14
-FILE_ROW_HEIGHT = 52
-FILE_ICON_SIZE = 32
+INFO_WIDTH = 330
+INFO_MIN_WIDTH = 240
+INFO_MAX_WIDTH = 560
+AVATAR_SIZE = 92
+DOT_SIZE = 18
+FILE_ROW_HEIGHT = 66
+FILE_ICON_SIZE = 42
 MAX_FILES = 12
-BUTTON_HEIGHT = 36
+BUTTON_HEIGHT = 46
 
 Region = tuple[int, int, Callable[[], None]]
 
@@ -80,7 +82,7 @@ class InfoPanel(tk.Canvas):
     def draw(self) -> None:
         self.delete("all")
         self._regions.clear()
-        width, height = max(self.winfo_width(), INFO_WIDTH), max(self.winfo_height(), 1)
+        width, height = max(self.winfo_width(), INFO_MIN_WIDTH), max(self.winfo_height(), 1)
         y = self._draw_partner(width)
         y = self._draw_files(width, y + SP_LG)
         self._draw_open_button(width, max(y + SP_LG, height - BUTTON_HEIGHT - SP_LG))
@@ -101,8 +103,8 @@ class InfoPanel(tk.Canvas):
         self.create_text(centre, top + AVATAR_SIZE + SP_LG, text=name, fill=palette["text"], font=fonts.title)
         about = f"{partner.status}  ·  {partner.ip}:{partner.tcp_port}"
         about = truncate_text(about, fonts.sub, width - 2 * SP_LG)
-        self.create_text(centre, top + AVATAR_SIZE + SP_LG + 22, text=about, fill=palette["muted"], font=fonts.sub)
-        return top + AVATAR_SIZE + SP_LG + 34
+        self.create_text(centre, top + AVATAR_SIZE + SP_LG + 28, text=about, fill=palette["muted"], font=fonts.sub)
+        return top + AVATAR_SIZE + SP_LG + 44
 
     def _draw_files(self, width: int, top: int) -> int:
         palette, fonts = self.palette, self.fonts
@@ -130,11 +132,11 @@ class InfoPanel(tk.Canvas):
         text_x = left + FILE_ICON_SIZE + SP_MD
         room = width - text_x - SP_LG
         name = truncate_text(shared.name, fonts.bold, room)
-        self.create_text(text_x, middle - 8, text=name, anchor="w", fill=palette["text"], font=fonts.bold)
+        self.create_text(text_x, middle - 11, text=name, anchor="w", fill=palette["text"], font=fonts.bold)
         parts = [shared.direction.capitalize(), shared.size, shared.stamp]
         detail = "  ·  ".join(part for part in parts if part)
         detail = truncate_text(detail, fonts.sub, room)
-        self.create_text(text_x, middle + 10, text=detail, anchor="w", fill=palette["muted"], font=fonts.sub)
+        self.create_text(text_x, middle + 13, text=detail, anchor="w", fill=palette["muted"], font=fonts.sub)
         if shared.path:
             self._regions.append((top, top + FILE_ROW_HEIGHT, lambda path=shared.path: open_folder(path)))
 

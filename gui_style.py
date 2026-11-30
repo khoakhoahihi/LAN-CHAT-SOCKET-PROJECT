@@ -4,18 +4,18 @@ import re
 import sys
 from tkinter import font as tkfont
 
-SP_XS = 4
-SP_SM = 8
-SP_MD = 12
-SP_LG = 16
-SP_XL = 24
+SP_XS = 5
+SP_SM = 10
+SP_MD = 15
+SP_LG = 20
+SP_XL = 30
 
-F_TIME = 7
-F_SUB = 8
-F_BTN = 9
-F_BODY = 10
-F_TITLE = 12
-F_EMPTY = 13
+F_TIME = 9
+F_SUB = 10
+F_BTN = 11
+F_BODY = 13
+F_TITLE = 15
+F_EMPTY = 17
 
 ELLIPSIS = "..."
 
