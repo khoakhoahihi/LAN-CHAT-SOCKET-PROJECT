@@ -882,6 +882,34 @@ class TestDuplicate(TransportTest):
         self.assertLess(time.monotonic() - start, 1.0)
         self.assertIsInstance(box.get("error"), ConnectError)
 
+    def test_abandon_uses_connection_registered_by_other_side(self):
+        a, _ = self.make("aaaaaaaa", "An")
+        stale = transport._ChatConn(None, "bbbbbbbb", "Bình", incoming=False,
+                                    initiator="aaaaaaaa", state=transport._CONNECTING)
+        stale.closed = True
+        other = transport._ChatConn(None, "bbbbbbbb", "Bình", incoming=True,
+                                    initiator="bbbbbbbb", state=transport._OPEN)
+        with a._cond:
+            a._chats["bbbbbbbb"] = other
+        try:
+            a._abandon_outgoing(stale, None, FakePeer("bbbbbbbb", "Bình", "127.0.0.1", 1), ConnectError("x"))
+        finally:
+            with a._cond:
+                a._chats.clear()
+
+    def test_open_is_refused_once_stop_has_begun(self):
+        a, qa = self.make("aaaaaaaa", "An")
+        conn = transport._ChatConn(None, "bbbbbbbb", "Bình", incoming=False,
+                                   initiator="aaaaaaaa", state=transport._CONNECTING)
+        with a._cond:
+            a._chats["bbbbbbbb"] = conn
+        a._stopping.set()
+        try:
+            self.assertFalse(a._open(conn))
+        finally:
+            a._stopping.clear()
+        self.assertEqual(types(drain(qa)), [])
+
     def test_same_peer_reconnects(self):  # 23 (Q1)
         b, qb = self.make("bbbbbbbb", "Bình")
         old = self.raw(b)

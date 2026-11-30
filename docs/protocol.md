@@ -1,6 +1,6 @@
 # Giao thức LAN Chat — v1
 
-> **Trạng thái:** bản nháp, cần cả nhóm duyệt trước khi code.
+> **Trạng thái:** bản chốt, khớp với code hiện tại.
 > **Người giữ:** Người 2 giữ mục 2–5 (TCP). Người 1 giữ mục 1 (UDP).
 > Mọi thay đổi định dạng phải sửa file này trước, rồi mới sửa code (xem mục 7).
 
@@ -55,6 +55,8 @@ Một datagram tối đa 512 byte.
 - Gửi thêm một `HELLO` ngay khi người dùng đổi `/status`, không đợi chu kỳ 3 giây.
 - Khi `/quit`, gửi `GOODBYE` 2 lần, cách nhau khoảng 100 ms. Mạng có thể làm mất gói, nên gửi 2 lần cho chắc. Nếu cả 2 gói đều mất, timeout sẽ xử lý.
 - Địa chỉ đích mặc định là `255.255.255.255`. Khi chạy nhiều instance trên một máy không có mạng, dùng `127.255.255.255` (tham số `--broadcast`).
+- Với địa chỉ mặc định, `HELLO` và `GOODBYE` còn được gửi tới địa chỉ broadcast của từng card mạng IPv4 (ví dụ `192.168.1.255`), vì Windows có thể đưa `255.255.255.255` ra nhầm card (WSL, VirtualBox, VPN). Danh sách này làm mới mỗi 30 giây. Chỉ định `--broadcast` thì chỉ gửi tới đúng địa chỉ đó.
+- Khi nhận `HELLO` của một máy (không tính `127.x`), gửi thẳng (unicast) một `HELLO` về máy đó, tối đa một lần mỗi 3 giây cho mỗi máy. Nhờ vậy nếu broadcast của họ không tới được mình nhưng broadcast của mình tới được họ, hai bên vẫn thấy nhau. Mọi gói UDP vẫn do một luồng broadcaster gửi nên không có `HELLO` nào sau `GOODBYE`.
 
 ### 1.3 Nhận và kiểm tra
 
@@ -249,7 +251,7 @@ sequenceDiagram
     Note over R: Người 2 bàn giao socket và thông tin INTRO cho người 3
     S->>R: FILE_META|27|3fa9c2d1|2516582|slides.pdf
     S->>R: 2 516 582 byte thô (khối 64 KiB)
-    Note over R: Ghi slides.pdf.part, tính SHA-256 trong lúc nhận
+    Note over R: Ghi <file_id>.part, tính SHA-256 trong lúc nhận
     R->>S: FILE_DONE|73|3fa9c2d1|<sha256 64 ký tự hex>
     Note over S,R: Bên gửi so hash rồi đóng kết nối
 ```
@@ -276,7 +278,7 @@ sequenceDiagram
 
 - **Làm sạch tên file:** đổi `\` thành `/`, rồi chỉ lấy phần sau dấu `/` cuối cùng. Từ chối tên rỗng, `.` hoặc `..` bằng `FILE_ERR …|BAD_META|…`. Mục đích là chặn path traversal như `../../x`.
 - **Giới hạn kích thước:** `size` không vượt quá `MAX_FILE_SIZE` (2 GiB), nếu vượt thì gửi `FILE_ERR …|TOO_LARGE|…` rồi đóng.
-- **Ghi tạm:** tự tạo `downloads/` nếu chưa có. Ghi vào `downloads/<tên>.part`.
+- **Ghi tạm:** tự tạo `downloads/` nếu chưa có. Ghi vào `downloads/<file_id>.part` (`file_id` là mã của lần truyền).
 - **Hoàn tất:** khi nhận đủ `size` byte, đóng file và đổi tên `.part` thành tên thật. Nếu trùng tên, thêm hậu tố: `slides (1).pdf`, `slides (2).pdf`, … Sau đó gửi `FILE_DONE` với SHA-256 của dữ liệu đã nhận, rồi phát `FILE_COMPLETED` kèm đường dẫn file.
 - **Lỗi giữa chừng** (mất kết nối, timeout 15 giây, lỗi ghi đĩa): **xoá file `.part`** rồi phát `ERROR`.
 - Nhận thừa byte sau đủ `size` là lỗi giao thức.
