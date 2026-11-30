@@ -66,7 +66,7 @@ EMPTY_ART_H = 180
 
 EMPTY_TITLE = "No chat selected"
 EMPTY_PROMPT = "Select someone on the left to start chatting"
-EMPTY_INPUT = "Select a chat to message..."
+EMPTY_INPUT = "Select a chat, or type /help for commands"
 
 THEME_CHOICES = (("light", paint_sun), ("dark", paint_moon), ("christmas", paint_snowflake))
 
@@ -759,7 +759,7 @@ class GuiTerminal:
         self.info.set_partner(partner)
         self.partner_sub.configure(text=truncate_text(subtitle, self.fonts.sub, available))
         self.input.dimmed = self._empty_visible
-        self._show_input(partner is not None)
+        self._show_input(True)
         self._sync_empty_view()
         self.input.draw()
 

@@ -591,17 +591,17 @@ class TestGuiTerminal(unittest.TestCase):
         window.root.update()
         self.assertEqual(window._side_width, gui.SIDE_WIDE)
 
-    def test_message_bar_is_hidden_until_a_chat_is_open(self) -> None:
-        window = self.open([ALICE])
-        window._refresh()
-        self.assertEqual(window.input_bar.winfo_manager(), "")
-        window.state.switch_to(ALICE.peer_id)
+    def test_commands_can_be_typed_before_any_chat_is_open(self) -> None:
+        window = self.open([])
         window._refresh()
         self.assertEqual(window.input_bar.winfo_manager(), "pack")
-        self.assertEqual(window.input_line.winfo_manager(), "pack")
-        window.state.switch_to(None)
-        window._refresh()
-        self.assertEqual(window.input_bar.winfo_manager(), "")
+        self.assertIn("/help", window.input.hint)
+        window.entry.insert(0, "/help")
+        window._submit()
+        self.assertEqual(window._in.get_nowait(), "/help")
+        window.entry.insert(0, "/list")
+        window._submit()
+        self.assertEqual(window._in.get_nowait(), "/list")
 
     def test_sidebar_can_be_dragged_and_reset(self) -> None:
         window = self.open([ALICE])
