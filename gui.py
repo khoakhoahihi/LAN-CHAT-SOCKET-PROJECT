@@ -345,7 +345,7 @@ class GuiTerminal:
         self.transfer_card.pack(fill="x")
         self.transfer_card.bind("<Configure>", lambda _event: self._draw_transfer_card())
 
-        self.input_bar = self._paint(tk.Frame(self.main, padx=SP_LG, pady=SP_SM), bg="surface")
+        self.input_bar = self._paint(tk.Frame(self.main, padx=SP_LG, pady=(SP_SM, SP_SM + 4)), bg="surface")
         self.input_bar.pack(side="bottom", fill="x")
         self.input_line = self._hairline(self.main, side="bottom", fill="x")
         self.file_button = IconButton(self.input_bar, ATTACH_SIZE, paint_plus, self._send_file, "surface", accent=False)
