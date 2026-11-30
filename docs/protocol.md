@@ -1,6 +1,6 @@
 # Giao thức LAN Chat — v1
 
-> **Trạng thái:** bản nháp, cần cả nhóm duyệt trước khi code.
+> **Trạng thái:** bản chốt, khớp với code hiện tại.
 > **Người giữ:** Người 2 giữ mục 2–5 (TCP). Người 1 giữ mục 1 (UDP).
 > Mọi thay đổi định dạng phải sửa file này trước, rồi mới sửa code (xem mục 7).
 
@@ -249,7 +249,7 @@ sequenceDiagram
     Note over R: Người 2 bàn giao socket và thông tin INTRO cho người 3
     S->>R: FILE_META|27|3fa9c2d1|2516582|slides.pdf
     S->>R: 2 516 582 byte thô (khối 64 KiB)
-    Note over R: Ghi slides.pdf.part, tính SHA-256 trong lúc nhận
+    Note over R: Ghi <file_id>.part, tính SHA-256 trong lúc nhận
     R->>S: FILE_DONE|73|3fa9c2d1|<sha256 64 ký tự hex>
     Note over S,R: Bên gửi so hash rồi đóng kết nối
 ```
@@ -276,7 +276,7 @@ sequenceDiagram
 
 - **Làm sạch tên file:** đổi `\` thành `/`, rồi chỉ lấy phần sau dấu `/` cuối cùng. Từ chối tên rỗng, `.` hoặc `..` bằng `FILE_ERR …|BAD_META|…`. Mục đích là chặn path traversal như `../../x`.
 - **Giới hạn kích thước:** `size` không vượt quá `MAX_FILE_SIZE` (2 GiB), nếu vượt thì gửi `FILE_ERR …|TOO_LARGE|…` rồi đóng.
-- **Ghi tạm:** tự tạo `downloads/` nếu chưa có. Ghi vào `downloads/<tên>.part`.
+- **Ghi tạm:** tự tạo `downloads/` nếu chưa có. Ghi vào `downloads/<file_id>.part` (`file_id` là mã của lần truyền).
 - **Hoàn tất:** khi nhận đủ `size` byte, đóng file và đổi tên `.part` thành tên thật. Nếu trùng tên, thêm hậu tố: `slides (1).pdf`, `slides (2).pdf`, … Sau đó gửi `FILE_DONE` với SHA-256 của dữ liệu đã nhận, rồi phát `FILE_COMPLETED` kèm đường dẫn file.
 - **Lỗi giữa chừng** (mất kết nối, timeout 15 giây, lỗi ghi đĩa): **xoá file `.part`** rồi phát `ERROR`.
 - Nhận thừa byte sau đủ `size` là lỗi giao thức.
