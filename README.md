@@ -35,7 +35,7 @@ python main.py --name Quan
 
 | Tham số | Mặc định | Ý nghĩa |
 |---|---|---|
-| `--name` | *(bắt buộc)* | Tên hiển thị: 1–20 ký tự, không có dấu cách hay `\|`, không chỉ gồm toàn chữ số |
+| `--name` | *(bắt buộc)* | Tên hiển thị: 1–20 ký tự, không có dấu cách, `\|`, `/ \ : * ? " < >`, không chỉ gồm toàn chữ số, không phải `!`, không là tên thiết bị Windows (`con`, `nul`, `com1`...), không kết thúc bằng dấu chấm |
 | `--port` | `5000` | Cổng TCP để nhận chat và file |
 | `--udp-port` | `9999` | Cổng UDP cho discovery. Mọi peer phải dùng chung cổng này |
 | `--broadcast` | `255.255.255.255` | Địa chỉ broadcast. Với giá trị mặc định, chương trình còn gửi tới địa chỉ broadcast của từng card mạng. Dùng `127.255.255.255` khi chạy trên một máy không có mạng |

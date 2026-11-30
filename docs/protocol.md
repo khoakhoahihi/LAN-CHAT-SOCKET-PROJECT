@@ -22,7 +22,7 @@ Giao thức dựa trên ví dụ ở mục 5.2 của đề, có bổ sung bốn 
 - **Số nguyên:** chữ số thập phân ASCII, không dấu, không có số 0 đứng đầu (trừ chính số `0`).
 - **Dấu phân tách trường:** `|` (byte `0x7C`).
 - **`peer_id`:** 8 ký tự hex thường, sinh ngẫu nhiên mỗi lần chạy chương trình (`secrets.token_hex(4)`). Đây là định danh thật của peer. Tên chỉ dùng để hiển thị.
-- **`name`:** 1–20 ký tự. Không chứa `|`, khoảng trắng hay ký tự điều khiển. Không được chỉ gồm toàn chữ số, để `/chat <số>` không bị mơ hồ.
+- **`name`:** 1–20 ký tự. Không chứa `|`, khoảng trắng, ký tự điều khiển hay `/ \ : * ? " < >` (tên được dùng làm tên file log). Không được là `!`, tên thiết bị Windows (`con`, `nul`, `com1`...) hay kết thúc bằng dấu chấm. Tin nhắn MSG không được chứa ký tự điều khiển (trừ tab). Không được chỉ gồm toàn chữ số, để `/chat <số>` không bị mơ hồ.
 - **`file_id`:** 8 ký tự hex thường, sinh ngẫu nhiên cho mỗi lần gửi file.
 
 ## 1. UDP — discovery và trạng thái

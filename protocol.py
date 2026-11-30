@@ -53,6 +53,16 @@ class ProtocolError(Exception):
 class ConnectionClosed(ConnectionError):
     """Bên kia đã đóng kết nối (recv trả về b"") trước khi nhận đủ dữ liệu."""
 
+FORBIDDEN_NAME_CHARS = frozenset('/\\:*?"<>')
+RESERVED_NAMES = frozenset(
+    {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)}
+)
+
+
+def _has_control(text: str) -> bool:
+    return any(unicodedata.category(ch) == "Cc" and ch != "\t" for ch in text)
+
+
 def is_valid_name(name: str) -> bool:
     """Tên 1–20 ký tự, không toàn chữ số, không chứa '|', khoảng trắng hay ký tự điều khiển."""
     if not isinstance(name, str):
@@ -62,8 +72,10 @@ def is_valid_name(name: str) -> bool:
     if name.isdigit():
         return False
     for ch in name:
-        if ch == FIELD_SEP or ch.isspace() or unicodedata.category(ch) == "Cc":
+        if ch == FIELD_SEP or ch.isspace() or unicodedata.category(ch) == "Cc" or ch in FORBIDDEN_NAME_CHARS:
             return False
+    if name == "!" or name.endswith(".") or name.split(".")[0].lower() in RESERVED_NAMES:
+        return False
     return True
 
 def is_valid_peer_id(peer_id: str) -> bool:
@@ -224,6 +236,8 @@ def encode_msg(text: str) -> bytes:
         raise TypeError("text phải là str")
     if "\n" in text or "\r" in text:
         raise ValueError("tin nhắn không được chứa \\n hoặc \\r")
+    if _has_control(text):
+        raise ValueError("tin nhắn không được chứa ký tự điều khiển")
     try:
         return _join(text)
     except UnicodeEncodeError:
@@ -234,4 +248,6 @@ def decode_msg(payload: bytes) -> str:
     text = _decode(payload)
     if "\n" in text or "\r" in text:
         raise ProtocolError("MSG chứa \\n hoặc \\r")
+    if _has_control(text):
+        raise ProtocolError("MSG chứa ký tự điều khiển")
     return text

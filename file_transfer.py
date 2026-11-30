@@ -45,6 +45,17 @@ def _progress(events: queue.Queue, info: dict, done: int, total: int, last: int)
     return pct
 
 
+def _open_part(folder: str, file_id: str):
+    for attempt in range(1000):
+        suffix = "" if attempt == 0 else f".{attempt}"
+        path = os.path.join(folder, f"{file_id}{suffix}.part")
+        try:
+            return path, open(path, "xb")
+        except FileExistsError:
+            continue
+    raise OSError("không tạo được file tạm")
+
+
 def _unique_path(folder: str, name: str) -> tuple[str, str]:
     base, ext = os.path.splitext(name)
     final, n = name, 0
@@ -137,10 +148,10 @@ def receive_file(
         file_id, size, filename = _parse_meta(payload)
         info = {"file_id": file_id, "peer_id": peer_id, "filename": filename, "direction": "recv"}
         os.makedirs(downloads_dir, exist_ok=True)
-        part = os.path.join(downloads_dir, f"{file_id}.part")
+        part, out = _open_part(downloads_dir, file_id)
         hasher = hashlib.sha256()
         done, last = 0, _progress(events, info, 0, size, -1)
-        with open(part, "wb") as out:
+        with out:
             while done < size:
                 chunk = sock.recv(min(FILE_CHUNK, size - done))
                 if not chunk:

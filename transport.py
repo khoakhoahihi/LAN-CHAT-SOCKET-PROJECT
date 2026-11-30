@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import queue
 import socket
+import struct
 import sys
 import threading
 import time
@@ -37,6 +38,9 @@ class ConnectError(Exception):
 class NotConnected(Exception):
     """Chưa có (hoặc vừa mất) kết nối chat với peer."""
 
+REJECT_MESSAGE_MAX = 200
+BYE_WAIT = 2.0
+SEND_TIMEOUT = 10.0
 _CONNECTING = "connecting"
 _ACCEPTING = "accepting"
 _OPEN = "open"
@@ -58,6 +62,19 @@ class _ChatConn:
         self.closed = False
         self.announce = True
         self.send_lock = threading.Lock()
+
+def _set_send_timeout(sock: socket.socket, seconds: float) -> None:
+    try:
+        if sys.platform == "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, int(seconds * 1000))
+        else:
+            whole = int(seconds)
+            sock.setsockopt(
+                socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", whole, int((seconds - whole) * 1_000_000))
+            )
+    except (OSError, OverflowError, struct.error, AttributeError):
+        pass
+
 
 def _shutdown_close(sock: socket.socket | None) -> None:
     """shutdown() để đánh thức recv() đang chờ ở luồng khác, rồi close(); bỏ qua OSError."""
@@ -294,6 +311,8 @@ class Transport:
                         f"{peer.ip}:{peer.tcp_port} không còn là {peer.name} "
                         f"(đang là {rname}, id {rid})")
                 sock.settimeout(None)
+                if kind == "CHAT":
+                    _set_send_timeout(sock, SEND_TIMEOUT)
                 return rname
             if ftype == "INTRO_ERR":
                 code, message = parse_intro_err(payload)
@@ -337,7 +356,7 @@ class Transport:
                 raise ProtocolError("peer_id trùng với chính mình")
         except ProtocolError as exc:
             log.info("từ chối %s: %s", addr, exc)
-            self._reject(sock, "BAD_INTRO", str(exc))
+            self._reject(sock, "BAD_INTRO", str(exc)[:REJECT_MESSAGE_MAX])
             return
         except OSError as exc:
             log.info("bắt tay với %s thất bại: %s", addr, exc)
@@ -398,6 +417,7 @@ class Transport:
             with conn.send_lock:
                 send_frame(sock, "INTRO_OK", make_intro_ok(self._my_id, self._name))
             sock.settimeout(None)
+            _set_send_timeout(sock, SEND_TIMEOUT)
         except OSError as exc:
             log.info("gửi INTRO_OK cho %s thất bại: %s", pid, exc)
             self._close(conn, CLOSE_LOST)
@@ -421,8 +441,8 @@ class Transport:
     def _reject(self, sock: socket.socket, code: str, message: str) -> None:
         """Gửi INTRO_ERR (bỏ qua lỗi gửi) rồi đóng."""
         try:
-            send_frame(sock, "INTRO_ERR", make_intro_err(code, message))
-        except OSError:
+            send_frame(sock, "INTRO_ERR", make_intro_err(code, message[:REJECT_MESSAGE_MAX]))
+        except (OSError, ValueError):
             pass
         _shutdown_close(sock)
 
@@ -516,7 +536,11 @@ class Transport:
     @staticmethod
     def _send_bye(conn: _ChatConn, wait_lock: bool) -> None:
         """Gửi BYE qua send_lock, bỏ qua lỗi; wait_lock=False thì bỏ qua nếu khóa đang bận."""
-        if not conn.send_lock.acquire(blocking=wait_lock):
+        if wait_lock:
+            acquired = conn.send_lock.acquire(timeout=BYE_WAIT)
+        else:
+            acquired = conn.send_lock.acquire(blocking=False)
+        if not acquired:
             return
         try:
             send_frame(conn.sock, "BYE", b"")
