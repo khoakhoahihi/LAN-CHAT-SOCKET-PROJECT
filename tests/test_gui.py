@@ -603,6 +603,16 @@ class TestGuiTerminal(unittest.TestCase):
         window._submit()
         self.assertEqual(window._in.get_nowait(), "/list")
 
+    def test_empty_input_leaves_room_for_the_blinking_caret(self) -> None:
+        window = self.open([])
+        window._refresh()
+        window.root.update()
+        self.assertGreater(int(window.input.placeholder.place_info()["x"]), window.input.padding)
+        self.assertFalse(window.input.dimmed)
+        self.assertEqual(str(window.entry.cget("cursor")), "xterm")
+        self.assertGreater(int(window.entry.cget("insertwidth")), 0)
+        self.assertEqual(window.entry.cget("insertbackground"), window.palette["text"])
+
     def test_sidebar_can_be_dragged_and_reset(self) -> None:
         window = self.open([ALICE])
         window.root.geometry("1400x800")

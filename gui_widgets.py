@@ -24,6 +24,7 @@ TOAST_AVATAR = 46
 TOAST_MS = 5000
 TOAST_SLIDE_MS = 220
 SPLIT_W = 5
+CARET_GAP = 5
 TOAST_RADIUS = 18
 
 IconPainter = Callable[[tk.Canvas, int, int, str, str], None]
@@ -214,7 +215,7 @@ class PillInput(tk.Canvas):
         if self.variable.get():
             self.placeholder.place_forget()
         else:
-            self.placeholder.place(x=self.padding, y=height // 2, anchor="w")
+            self.placeholder.place(x=self.padding + CARET_GAP, y=height // 2, anchor="w")
 
     def _set_focus(self, focused: bool) -> None:
         self.focused = focused

@@ -758,7 +758,7 @@ class GuiTerminal:
         self.partner.configure(text=title)
         self.info.set_partner(partner)
         self.partner_sub.configure(text=truncate_text(subtitle, self.fonts.sub, available))
-        self.input.dimmed = self._empty_visible
+        self.input.dimmed = False
         self._show_input(True)
         self._sync_empty_view()
         self.input.draw()
