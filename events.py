@@ -1,4 +1,4 @@
-"""Sự kiện các module gửi cho cli.py qua hàng đợi chung (CONTRIBUTING.md mục 2.5).
+"""Sự kiện các module gửi cho cli.py qua hàng đợi chung.
 
 Chỉ cli.py đọc hàng đợi `events`; các module khác chỉ `put(Event(...))`.
 Event tự kiểm tra loại sự kiện, các khóa bắt buộc trong `data` và các trường

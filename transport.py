@@ -1,7 +1,5 @@
 """Kết nối TCP của LAN Chat: lắng nghe, bắt tay INTRO, kết nối chat (protocol.md mục 2–3).
 
-Hợp đồng: CONTRIBUTING.md mục 2.3. Thiết kế: plan-transport.md.
-
 Khóa:
   - `self._cond` bảo vệ bảng `self._chats`. Chỉ giữ khi đọc/sửa bảng hoặc
     put() sự kiện, không bao giờ giữ trong lúc connect/send/recv.

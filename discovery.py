@@ -1,4 +1,4 @@
-"""UDP discovery theo docs/protocol.md và API trong CONTRIBUTING.md.
+"""UDP discovery theo docs/protocol.md.
 
 main.py tạo PeerStore, queue và my_id dùng chung với Transport. Tất cả thao
 tác gửi UDP thuộc broadcaster để không có HELLO mới sau GOODBYE.

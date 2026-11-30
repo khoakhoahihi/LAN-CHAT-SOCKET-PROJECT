@@ -56,7 +56,6 @@ python main.py --name Quan --gui
 - Gửi file có thanh tiến độ phía trên ô nhập. Nút `+` ở ô nhập và nút tài liệu ở thanh tiêu đề mở hộp chọn file, nút `x` ở thanh tiêu đề đóng cuộc chat.
 - Ba giao diện (sáng, tối, Giáng sinh), chọn trực tiếp bằng bộ ba nút mặt trời, mặt trăng, bông tuyết ở chân cột trái; mở sẵn bằng giao diện nào thì dùng `--theme light|dark|christmas` (mặc định `christmas`). Giáng sinh có nền xanh băng với hoa tuyết, dây thông kèm quả mọng, bóng vàng và đèn trên thanh tiêu đề, cành tầm gửi cạnh tiêu đề cột trái và cây thông ở trạng thái rỗng.
 - Nút `i` ở thanh tiêu đề (hoặc `Ctrl+I`) mở bảng thông tin bên phải: người đang chat, danh sách file đã gửi và nhận trong phiên (bấm để mở thư mục chứa file) và nút mở thư mục `downloads`. Có tin mới từ người khác thì hiện thông báo nổi, bấm để mở chat đó. Bấm chuột phải vào một tin để chép. `Esc` đóng chat, `Ctrl+K` nhảy vào ô tìm kiếm.
-- Hướng dẫn chi tiết từng thao tác, kèm ảnh: [`docs/huong-dan-gui.md`](docs/huong-dan-gui.md).
 - Cần `tkinter`, đã có sẵn trong Python trên Windows và macOS. Trên Ubuntu cài thêm: `sudo apt install python3-tk`.
 
 ### Trên nhiều máy
@@ -140,15 +139,13 @@ lanchat/
 ├── tests/             # test cho từng module; e2e.py chạy 3 instance thật
 ├── docs/
 │   ├── protocol.md    # đặc tả giao thức
-│   └── report/        # báo cáo, ảnh Wireshark
-├── CONTRIBUTING.md    # quy tắc làm việc nhóm, hợp đồng giữa các module
+│   └── data/          # CSV đo chu kỳ HELLO, độ trễ trạng thái, thời gian truyền file
 └── README.md
 ```
 
 Kiến trúc tóm tắt:
 - Các luồng mạng không bao giờ tự in ra màn hình. Chúng chỉ đẩy sự kiện vào một `queue.Queue` chung.
 - Giao diện là nơi duy nhất đọc hàng đợi này và in ra màn hình, có khóa bảo vệ.
-- Danh sách luồng chạy và hợp đồng giữa các module nằm trong [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Kiểm thử
 
