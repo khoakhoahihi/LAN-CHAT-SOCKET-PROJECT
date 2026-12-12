@@ -1,6 +1,6 @@
 # Giao thức LAN Chat — v1
 
-> **Trạng thái:** bản nháp, cần cả nhóm duyệt trước khi code.
+> **Trạng thái:** bản chốt, khớp với code hiện tại.
 > **Người giữ:** Người 2 giữ mục 2–5 (TCP). Người 1 giữ mục 1 (UDP).
 > Mọi thay đổi định dạng phải sửa file này trước, rồi mới sửa code (xem mục 7).
 
@@ -22,7 +22,7 @@ Giao thức dựa trên ví dụ ở mục 5.2 của đề, có bổ sung bốn 
 - **Số nguyên:** chữ số thập phân ASCII, không dấu, không có số 0 đứng đầu (trừ chính số `0`).
 - **Dấu phân tách trường:** `|` (byte `0x7C`).
 - **`peer_id`:** 8 ký tự hex thường, sinh ngẫu nhiên mỗi lần chạy chương trình (`secrets.token_hex(4)`). Đây là định danh thật của peer. Tên chỉ dùng để hiển thị.
-- **`name`:** 1–20 ký tự. Không chứa `|`, khoảng trắng hay ký tự điều khiển. Không được chỉ gồm toàn chữ số, để `/chat <số>` không bị mơ hồ.
+- **`name`:** 1–20 ký tự. Không chứa `|`, khoảng trắng, ký tự điều khiển hay `/ \ : * ? " < >` (tên được dùng làm tên file log). Không được là `!`, tên thiết bị Windows (`con`, `nul`, `com1`...) hay kết thúc bằng dấu chấm. Tin nhắn MSG không được chứa ký tự điều khiển (trừ tab). Không được chỉ gồm toàn chữ số, để `/chat <số>` không bị mơ hồ.
 - **`file_id`:** 8 ký tự hex thường, sinh ngẫu nhiên cho mỗi lần gửi file.
 
 ## 1. UDP — discovery và trạng thái
@@ -55,6 +55,8 @@ Một datagram tối đa 512 byte.
 - Gửi thêm một `HELLO` ngay khi người dùng đổi `/status`, không đợi chu kỳ 3 giây.
 - Khi `/quit`, gửi `GOODBYE` 2 lần, cách nhau khoảng 100 ms. Mạng có thể làm mất gói, nên gửi 2 lần cho chắc. Nếu cả 2 gói đều mất, timeout sẽ xử lý.
 - Địa chỉ đích mặc định là `255.255.255.255`. Khi chạy nhiều instance trên một máy không có mạng, dùng `127.255.255.255` (tham số `--broadcast`).
+- Với địa chỉ mặc định, `HELLO` và `GOODBYE` còn được gửi tới địa chỉ broadcast của từng card mạng IPv4 (ví dụ `192.168.1.255`), vì Windows có thể đưa `255.255.255.255` ra nhầm card (WSL, VirtualBox, VPN). Danh sách này làm mới mỗi 30 giây. Chỉ định `--broadcast` thì chỉ gửi tới đúng địa chỉ đó.
+- Khi nhận `HELLO` của một máy (không tính `127.x`), gửi thẳng (unicast) một `HELLO` về máy đó, tối đa một lần mỗi 3 giây cho mỗi máy. Nhờ vậy nếu broadcast của họ không tới được mình nhưng broadcast của mình tới được họ, hai bên vẫn thấy nhau. Mọi gói UDP vẫn do một luồng broadcaster gửi nên không có `HELLO` nào sau `GOODBYE`.
 
 ### 1.3 Nhận và kiểm tra
 
@@ -138,16 +140,18 @@ Khi gặp `TYPE` lạ, `LEN` sai, payload sai cấu trúc hoặc frame không h�
 | `INTRO_OK` | chat, file | bên nhận → bên kết nối | `<peer_id>\|<name>` của bên nhận |
 | `INTRO_ERR` | chat, file | bên nhận → bên kết nối, sau đó đóng | `<code>\|<message>` |
 | `MSG` | chat | hai chiều | văn bản một dòng, không chứa `\n` hoặc `\r` |
-| `BYE` | chat | hai chiều | rỗng (`BYE\|0\|`) |
+| `BYE` | chat | hai chiều | rỗng (`BYE\|0\|`); payload khác rỗng là lỗi giao thức |
 | `FILE_META` | file | gửi → nhận | `<file_id>\|<size>\|<filename>` |
 | *(byte thô)* | file | gửi → nhận | đúng `size` byte |
 | `FILE_DONE` | file | nhận → gửi | `<file_id>\|<sha256_hex>` |
 | `FILE_ERR` | file | hai chiều, sau đó đóng | `<file_id>\|<code>\|<message>` |
 
 Mã lỗi của `INTRO_ERR`:
-- `BAD_INTRO`: frame đầu tiên không phải `INTRO`, hoặc sai cấu trúc.
-- `DUPLICATE`: kết nối chat trùng (mục 3.2).
+- `BAD_INTRO`: frame đầu tiên không phải `INTRO`, sai cấu trúc, hoặc `peer_id` trùng với `peer_id` của chính bên nhận.
+- `DUPLICATE`: kết nối chat trùng (mục 3.2). Chỉ dùng cho kết nối chat; nhận `DUPLICATE` trên kết nối file là lỗi giao thức.
 - `SHUTTING_DOWN`: bên nhận đang thoát.
+
+Bên kết nối nhận `INTRO_ERR` có mã không nằm trong danh sách trên thì coi là lỗi giao thức.
 
 Mã lỗi của `FILE_ERR`:
 - `BAD_META`: `FILE_META` sai cấu trúc hoặc tên file không hợp lệ.
@@ -190,14 +194,32 @@ sequenceDiagram
 - Mọi lần ghi lên cùng một socket chat phải đi qua **cùng một khóa gửi**, để hai luồng không ghi xen frame.
 - Gửi `MSG` khi chưa xong bước `INTRO` là lỗi giao thức.
 
-### 3.2 Hai bên cùng `/chat` nhau một lúc
+### 3.2 Kết nối chat trùng
 
-Nếu đã có kết nối chat với cùng một `peer_id` (đã mở hoặc đang bắt tay) mà lại xuất hiện thêm một kết nối nữa, thì **giữ kết nối do bên có `peer_id` nhỏ hơn khởi tạo** (so sánh chuỗi). Hai bên áp dụng cùng quy tắc nên luôn ra cùng kết quả:
+Mỗi cặp peer chỉ giữ **một** kết nối chat. Giả sử mình có `peer_id` là `M` và đã có một kết nối chat với peer `P` (đã mở hoặc đang bắt tay), rồi lại nhận thêm một `INTRO|…|CHAT|P|…`. Khi đó mình quyết định theo bảng sau. Hai bên áp dụng cùng một bảng nên luôn giữ cùng một kết nối.
 
-- Nếu mình là **bên nhận** của kết nối bị loại: gửi `INTRO_ERR|…|DUPLICATE|…` rồi đóng.
-- Nếu mình là **bên khởi tạo** và nhận `DUPLICATE`: đóng kết nối của mình, rồi chờ tối đa `DUPLICATE_WAIT` (2 giây) để kết nối từ phía bên kia được đăng ký và dùng kết nối đó. Hết thời gian mà vẫn chưa có thì báo lỗi kết nối.
+| # | Kết nối đang có do ai khởi tạo | Điều kiện | Quyết định |
+|---|---|---|---|
+| 1 | Mình (`M`) | `M < P` | Giữ kết nối của mình. Gửi `INTRO_ERR\|…\|DUPLICATE\|…` cho kết nối mới rồi đóng |
+| 2 | Mình (`M`) | `P < M` | Nhận kết nối mới, bỏ kết nối của mình |
+| 3 | Chính `P` | — | Nhận kết nối mới, bỏ kết nối cũ |
 
-Kết nối bị loại **không phát sự kiện nào**. Lý do: sự kiện gắn với `peer_id`, mà peer đó vẫn còn kết nối được giữ. Nếu phát `CONNECTION_CLOSED`, giao diện sẽ báo nhầm là cuộc chat đã đóng. `CHAT_CONNECTED` chỉ phát **một lần**, khi kết nối được giữ được đăng ký.
+So sánh `peer_id` theo chuỗi.
+
+- **Dòng 1–2: hai bên cùng `/chat` nhau một lúc.** Giữ kết nối do bên có `peer_id` nhỏ hơn khởi tạo.
+- **Dòng 3: `P` kết nối lại.** Kết nối cũ đã chết ở phía `P` (ví dụ mạng của `P` bị ngắt rồi có lại), nhưng phía mình chưa phát hiện ra. `P` chỉ giữ một kết nối chat với mình và luôn dùng lại kết nối đang mở. Vì vậy `P` mở kết nối mới chỉ khi kết nối cũ đã hỏng ở phía nó.
+
+Phía bên khởi tạo, khi nhận `DUPLICATE`, hoặc khi kết nối đang bắt tay của mình bị bỏ theo dòng 2:
+- Đóng kết nối của mình.
+- Chờ tối đa `DUPLICATE_WAIT` (2 giây) để kết nối do bên kia khởi tạo được đăng ký, rồi dùng kết nối đó.
+- Hết thời gian mà vẫn chưa có thì báo lỗi kết nối.
+
+Sự kiện:
+- Kết nối bị loại **không phát sự kiện nào**. Lý do: sự kiện gắn với `peer_id`, mà peer đó vẫn còn kết nối được giữ. Nếu phát `CONNECTION_CLOSED`, giao diện sẽ báo nhầm là cuộc chat đã đóng.
+- `CHAT_CONNECTED` chỉ phát **một lần**, khi kết nối được giữ được đăng ký.
+- Nếu kết nối mới thay một kết nối **đang mở** (dòng 2 hoặc 3), **không** phát lại `CHAT_CONNECTED`, vì giao diện vẫn đang coi là đã kết nối. Nếu sau đó kết nối mới cũng đóng thì vẫn phát `CONNECTION_CLOSED` như bình thường.
+
+> **Giới hạn đã biết.** Giả sử kết nối do mình khởi tạo, `M < P`, và kết nối đó đã chết ở phía `P`. Khi `P` kết nối lại, kết nối mới bị trả `DUPLICATE` theo dòng 1. `P` chỉ kết nối lại được sau khi phía mình phát hiện mất kết nối, tức là khi mình gửi tin tiếp theo. Giao thức v1 không có heartbeat để phát hiện sớm hơn.
 
 ### 3.3 Đóng kết nối
 
@@ -207,7 +229,8 @@ Kết nối bị loại **không phát sự kiện nào**. Lý do: sự kiện g
 | Nhận `BYE` từ bên kia | `bye` |
 | `recv()` trả về `b""` hoặc gặp lỗi socket khi chưa nhận `BYE` | `lost` |
 | Lỗi giao thức | `protocol_error` |
-| Bị loại vì trùng kết nối (mục 3.2) | không phát `CONNECTION_CLOSED` |
+| Bị loại hoặc bị thay vì trùng kết nối (mục 3.2) | không phát `CONNECTION_CLOSED` |
+| Mình thoát chương trình (`/quit`) → gửi `BYE` cho mọi kết nối chat rồi đóng | không phát ở phía mình; bên kia nhận `bye` |
 
 Quy tắc khi đóng:
 - Đóng kết nối chat **không xoá** lịch sử và số tin chưa đọc.
@@ -228,7 +251,7 @@ sequenceDiagram
     Note over R: Người 2 bàn giao socket và thông tin INTRO cho người 3
     S->>R: FILE_META|27|3fa9c2d1|2516582|slides.pdf
     S->>R: 2 516 582 byte thô (khối 64 KiB)
-    Note over R: Ghi slides.pdf.part, tính SHA-256 trong lúc nhận
+    Note over R: Ghi <file_id>.part, tính SHA-256 trong lúc nhận
     R->>S: FILE_DONE|73|3fa9c2d1|<sha256 64 ký tự hex>
     Note over S,R: Bên gửi so hash rồi đóng kết nối
 ```
@@ -255,7 +278,7 @@ sequenceDiagram
 
 - **Làm sạch tên file:** đổi `\` thành `/`, rồi chỉ lấy phần sau dấu `/` cuối cùng. Từ chối tên rỗng, `.` hoặc `..` bằng `FILE_ERR …|BAD_META|…`. Mục đích là chặn path traversal như `../../x`.
 - **Giới hạn kích thước:** `size` không vượt quá `MAX_FILE_SIZE` (2 GiB), nếu vượt thì gửi `FILE_ERR …|TOO_LARGE|…` rồi đóng.
-- **Ghi tạm:** tự tạo `downloads/` nếu chưa có. Ghi vào `downloads/<tên>.part`.
+- **Ghi tạm:** tự tạo `downloads/` nếu chưa có. Ghi vào `downloads/<file_id>.part` (`file_id` là mã của lần truyền).
 - **Hoàn tất:** khi nhận đủ `size` byte, đóng file và đổi tên `.part` thành tên thật. Nếu trùng tên, thêm hậu tố: `slides (1).pdf`, `slides (2).pdf`, … Sau đó gửi `FILE_DONE` với SHA-256 của dữ liệu đã nhận, rồi phát `FILE_COMPLETED` kèm đường dẫn file.
 - **Lỗi giữa chừng** (mất kết nối, timeout 15 giây, lỗi ghi đĩa): **xoá file `.part`** rồi phát `ERROR`.
 - Nhận thừa byte sau đủ `size` là lỗi giao thức.
@@ -270,6 +293,10 @@ sequenceDiagram
 | `DEFAULT_TCP_PORT` | 5000 |
 | `HELLO_INTERVAL` | 3 s |
 | `PEER_TIMEOUT` | 10 s |
+| `CLEANUP_INTERVAL` | 1 s, chu kỳ quét peer hết hạn |
+| `UDP_RECV_TIMEOUT` | 0,5 s, thời gian chờ mỗi lần nhận UDP |
+| `UDP_RETRY_INTERVAL` | 0,1 s, khoảng chờ khi nhận UDP gặp lỗi tạm thời |
+| `UDP_RECV_BUFSIZE` | 65 535 byte, bộ đệm nhận trước khi kiểm tra giới hạn datagram |
 | `MAX_DATAGRAM` | 512 byte |
 | `MAX_HEADER` | 32 byte |
 | `MAX_FRAME_PAYLOAD` | 65 536 byte |
@@ -284,6 +311,12 @@ sequenceDiagram
 | `GOODBYE_GAP` | 0,1 s |
 | `PROGRESS_STEP` | 1 % |
 | `MAX_NAME_LEN` | 20 ký tự |
+
+`UDP_RECV_BUFSIZE` khác `MAX_DATAGRAM`: nhận trọn gói trước, sau đó loại
+datagram lớn hơn 512 byte. Trên Windows, bộ đệm quá nhỏ có thể gây
+`WSAEMSGSIZE`, nên không dùng giới hạn chấp nhận làm kích thước bộ đệm.
+`UDP_RETRY_INTERVAL` giúp listener tránh lặp nhanh khi lỗi nhận liên tục;
+khoảng chờ này phải ngắt được bằng tín hiệu dừng.
 
 ## 6. Phiên mẫu ở mức byte
 

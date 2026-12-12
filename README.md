@@ -16,23 +16,16 @@ Chi tiết định dạng thông điệp nằm trong [`docs/protocol.md`](docs/p
 
 - Python 3.10 trở lên.
 - Các máy chạy chung một mạng LAN hoặc Wi-Fi. Cũng có thể chạy nhiều instance trên một máy.
-- Thư viện: chỉ dùng thư viện chuẩn.
-  > Nếu nhóm chọn `prompt_toolkit` cho giao diện (phương án a ở mục 4.3 của đề), cài thêm bằng `pip install -r requirements.txt` và cập nhật dòng này.
+- Thư viện: chỉ dùng thư viện chuẩn của Python, không cần `pip install` gì thêm.
 
 ## Cài đặt
 
 ```bash
-git clone <url-repo>
-cd lanchat
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# macOS / Linux
-source .venv/bin/activate
-pip install -r requirements.txt   # chỉ cần khi có requirements.txt
+git clone https://github.com/khoakhoahihi/LAN-CHAT-SOCKET-PROJECT.git
+cd LAN-CHAT-SOCKET-PROJECT
 ```
 
-**Windows:** lần đầu chạy, khi Windows Firewall hỏi, chọn **Allow** cho Python ở cả mạng Private lẫn Public. Nếu không, chương trình sẽ không nhận được gói broadcast.
+**Windows:** nên chạy trong Windows Terminal hoặc PowerShell (hỗ trợ ANSI). Lần đầu chạy, khi Windows Firewall hỏi, chọn **Allow** cho Python ở cả mạng Private lẫn Public. Nếu không, chương trình sẽ không nhận được gói broadcast.
 
 ## Chạy
 
@@ -42,11 +35,28 @@ python main.py --name Quan
 
 | Tham số | Mặc định | Ý nghĩa |
 |---|---|---|
-| `--name` | *(bắt buộc)* | Tên hiển thị: 1–20 ký tự, không có dấu cách hay `\|`, không chỉ gồm toàn chữ số |
+| `--name` | *(bắt buộc)* | Tên hiển thị: 1–20 ký tự, không có dấu cách, `\|`, `/ \ : * ? " < >`, không chỉ gồm toàn chữ số, không phải `!`, không là tên thiết bị Windows (`con`, `nul`, `com1`...), không kết thúc bằng dấu chấm |
 | `--port` | `5000` | Cổng TCP để nhận chat và file |
 | `--udp-port` | `9999` | Cổng UDP cho discovery. Mọi peer phải dùng chung cổng này |
-| `--broadcast` | `255.255.255.255` | Địa chỉ broadcast. Dùng `127.255.255.255` khi chạy trên một máy không có mạng |
+| `--broadcast` | `255.255.255.255` | Địa chỉ broadcast. Với giá trị mặc định, chương trình còn gửi tới địa chỉ broadcast của từng card mạng. Dùng `127.255.255.255` khi chạy trên một máy không có mạng |
 | `--downloads` | `downloads` | Thư mục lưu file nhận được |
+| `--gui` | tắt | Mở cửa sổ đồ hoạ (tkinter) thay cho giao diện console |
+| `--theme` | `christmas` | Giao diện khi mở cửa sổ: `light`, `dark` hoặc `christmas` (chỉ dùng với `--gui`) |
+
+### Giao diện cửa sổ
+
+Thêm `--gui` để dùng cửa sổ thay cho console. Lõi chương trình giữ nguyên, các lệnh `/list`, `/chat`, `/send`... vẫn gõ được trong ô nhập.
+
+```bash
+python main.py --name Quan --gui
+```
+
+- Cột trái: ô tìm kiếm lọc theo tên, rồi danh sách người đang online với avatar màu, chấm trạng thái (xanh là online, cam là away), tin cuối kèm giờ và huy hiệu số tin chưa đọc. Chân cột là thẻ hồ sơ của bạn (bấm để đổi `online`/`away`) và nút icon đổi giao diện. Bấm vào một người để mở chat; người đang chat được tô nền chàm nhạt và hiện tên ở thanh tiêu đề. Cột trái tự thu hẹp khi cửa sổ hẹp.
+- Khung chat: tin của mình là bong bóng chàm bên phải, tin của bạn màu xám nhạt bên trái, có giờ gửi; tin liên tiếp của cùng một người trong 5 phút được gộp nhóm. Thông báo hệ thống hiện ở giữa, lỗi màu đỏ, và vẫn hiện khi chưa chọn ai.
+- Gửi file có thanh tiến độ phía trên ô nhập. Nút `+` ở ô nhập và nút tài liệu ở thanh tiêu đề mở hộp chọn file, nút `x` ở thanh tiêu đề đóng cuộc chat.
+- Ba giao diện (sáng, tối, Giáng sinh), chọn trực tiếp bằng bộ ba nút mặt trời, mặt trăng, bông tuyết ở chân cột trái; mở sẵn bằng giao diện nào thì dùng `--theme light|dark|christmas` (mặc định `christmas`). Giáng sinh có nền xanh băng với hoa tuyết, dây thông kèm quả mọng, bóng vàng và đèn trên thanh tiêu đề, cành tầm gửi cạnh tiêu đề cột trái và cây thông ở trạng thái rỗng.
+- Nút `i` ở thanh tiêu đề (hoặc `Ctrl+I`) mở bảng thông tin bên phải: người đang chat, danh sách file đã gửi và nhận trong phiên (bấm để mở thư mục chứa file) và nút mở thư mục `downloads`. Có tin mới từ người khác thì hiện thông báo nổi, bấm để mở chat đó. Bấm chuột phải vào một tin để chép. `Esc` đóng chat, `Ctrl+K` nhảy vào ô tìm kiếm.
+- Cần `tkinter`, đã có sẵn trong Python trên Windows và macOS. Trên Ubuntu cài thêm: `sudo apt install python3-tk`.
 
 ### Trên nhiều máy
 
@@ -111,6 +121,14 @@ File nhận được nằm trong `downloads/`. Nếu trùng tên, file mới đ�
 lanchat/
 ├── main.py            # điểm khởi động: đọc tham số, bật và tắt các module   (Người 3)
 ├── cli.py             # dòng nhập, phân tích lệnh, hiển thị                (Người 3)
+├── terminal.py        # đọc phím, vẽ lại dòng nhập khi có tin đến          (Người 3)
+├── gui.py             # cửa sổ chính, nối giao diện với lõi lệnh của cli.py (Người 3)
+├── gui_chat.py        # khung hội thoại vẽ bằng Canvas: bong bóng, nhóm tin   (Người 3)
+├── gui_festive.py     # hoa tuyết, dây thông, cây thông của theme Giáng sinh  (Người 3)
+├── gui_info.py        # bảng thông tin bên phải: người chat, file đã gửi nhận (Người 3)
+├── gui_widgets.py     # thanh cuộn, ô nhập, nút bấm tự vẽ                     (Người 3)
+├── gui_shapes.py      # hình bo góc khử răng cưa (ảnh PNG sinh bằng zlib)     (Người 3)
+├── gui_style.py       # bảng màu sáng và tối, font, hằng số kích thước        (Người 3)
 ├── chat_state.py      # người đang chat, lịch sử, số tin chưa đọc            (Người 3)
 ├── file_transfer.py   # gửi và nhận file, tiến độ, downloads/              (Người 3)
 ├── discovery.py       # UDP broadcaster, listener, kiểm tra timeout          (Người 1)
@@ -118,18 +136,16 @@ lanchat/
 ├── protocol.py        # hằng số, send_frame, recv_frame, recv_exact          (Người 2)
 ├── transport.py       # TCP listener, kết nối chat, phân loại kết nối file   (Người 2)
 ├── events.py          # định nghĩa sự kiện dùng chung                         (cả nhóm)
-├── tests/             # test cho từng module
+├── tests/             # test cho từng module; e2e.py chạy 3 instance thật
 ├── docs/
 │   ├── protocol.md    # đặc tả giao thức
-│   └── report/        # báo cáo, ảnh Wireshark
-├── CONTRIBUTING.md    # quy tắc làm việc nhóm, hợp đồng giữa các module
+│   └── data/          # CSV đo chu kỳ HELLO, độ trễ trạng thái, thời gian truyền file
 └── README.md
 ```
 
 Kiến trúc tóm tắt:
 - Các luồng mạng không bao giờ tự in ra màn hình. Chúng chỉ đẩy sự kiện vào một `queue.Queue` chung.
 - Giao diện là nơi duy nhất đọc hàng đợi này và in ra màn hình, có khóa bảo vệ.
-- Danh sách luồng chạy và hợp đồng giữa các module nằm trong [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Kiểm thử
 
@@ -137,6 +153,14 @@ Kiến trúc tóm tắt:
 
 ```bash
 python -m unittest discover tests
+```
+
+### Test end-to-end
+
+Tự mở 3 instance (Quan, Minh, Huy) trên một máy rồi chạy kịch bản: thấy nhau, chat, tin chưa đọc, đổi người chat, đổi trạng thái, gửi file kiểm SHA-256, tắt đột ngột một peer, thoát. In `PASS` hoặc `FAIL` cho từng bước.
+
+```bash
+python tests/e2e.py
 ```
 
 ### Kiểm tra nhanh bằng netcat
@@ -151,7 +175,7 @@ printf 'INTRO|18|CHAT|a1b2c3d4|Quan' | nc 127.0.0.1 5001
 
 ### Kiểm thử tích hợp
 
-Chạy hết danh sách kiểm thử tích hợp trong tài liệu phân công trước mỗi lần merge mốc và trước buổi demo. Tối thiểu phải kiểm tra:
+`tests/e2e.py` đã phủ phần lớn danh sách dưới đây trên một máy. Các mục cần hai máy thật thì kiểm tay trước buổi demo:
 
 - [ ] Hai máy tự thấy nhau; tắt một máy thì máy kia báo offline sau khoảng 10 giây.
 - [ ] Chat hai chiều, tin tiếng Việt và nhiều tin liên tiếp hiển thị đúng.
@@ -167,6 +191,7 @@ Chạy hết danh sách kiểm thử tích hợp trong tài liệu phân công t
 | Cùng Wi-Fi mà vẫn không thấy nhau | Mạng trường hoặc quán cà phê bật *client isolation* | Dùng hotspot điện thoại hoặc router riêng |
 | `Address already in use` | Cổng TCP đang bị instance khác dùng | Đổi `--port` |
 | Chạy một máy không thấy nhau | Broadcast không đi qua loopback | Thêm `--broadcast 127.255.255.255` |
+| Một bên thấy bên kia nhưng bên kia không thấy lại | Broadcast của một máy bị mất hoặc đi nhầm card mạng | Chương trình tự gửi HELLO riêng cho máy đã nghe thấy. Nếu vẫn lỗi, thêm `--broadcast <địa chỉ mạng>` ở cả hai máy |
 | Ký tự tiếng Việt bị lỗi trên Windows | Terminal không dùng UTF-8 | Dùng Windows Terminal, hoặc chạy `chcp 65001` |
 
 ## Nhóm
