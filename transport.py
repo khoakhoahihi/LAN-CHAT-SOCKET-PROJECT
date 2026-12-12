@@ -42,7 +42,8 @@ class NotConnected(Exception):
     """Chưa có (hoặc vừa mất) kết nối chat với peer."""
 
 # Giới hạn độ dài lý do trong INTRO_ERR; BYE_WAIT: thời gian tối đa chờ khoá gửi khi /leave;
-# SEND_TIMEOUT: tối đa chờ khi GỬI lên socket chat (tránh kẹt khi bên kia ngừng đọc).
+# SEND_TIMEOUT: giới hạn chờ khi GỬI lên socket chat (tránh kẹt mãi khi bên kia ngừng đọc). Đo trên Linux: lỗi
+# thực tế được báo sau khoảng 3 lần giá trị này (khoảng 30 s với 10 s), vì hệ điều hành thử lại vài lần.
 # Ba trạng thái của một ô trong sổ kết nối: connecting / accepting / open (xem _ChatConn).
 REJECT_MESSAGE_MAX = 200
 BYE_WAIT = 2.0
@@ -76,7 +77,7 @@ class _ChatConn:
         self.announce = True
         self.send_lock = threading.Lock()
 
-# Đặt giới hạn thời gian cho thao tác GỬI (SO_SNDTIMEO) để send không treo vô hạn khi bên kia ngừng đọc
+# Đặt giới hạn thời gian cho thao tác GỬI (SO_SNDTIMEO) để send không treo mãi khi bên kia ngừng đọc (thực tế báo lỗi chậm hơn ~3 lần)
 # và bộ đệm TCP đầy. Windows nhận số mili giây; Unix nhận struct timeval (giây, micro giây). Không đặt được thì bỏ qua.
 def _set_send_timeout(sock: socket.socket, seconds: float) -> None:
     try:
